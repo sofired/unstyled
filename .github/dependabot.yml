@@ -1,0 +1,134 @@
+# Dependency updates. Weekly, grouped so a week's routine bumps arrive as
+# one pull request per ecosystem (plus Playwright, and most major versions, on
+# their own), not dozens. The Compose and React example images share one.
+#
+# The Keycloak version is deliberately not Dependabot's to move. The support
+# policy is the three most recent Keycloak minors, each at its latest patch,
+# and a bump has to change every place together: the `keycloakVersion` of
+# keycloak/providers/unstyled-keycloak-26.6|26.7|26.8/build.gradle.kts, and the
+# stack's KEYCLOAK_VERSION in the root .env, following
+# docs/keycloak-upgrade-checklist.md. Dependabot cannot do that, so it ignores
+# `org.keycloak:*` and the Keycloak base image outright. Today it would not see
+# them anyway (the version sits in a property and an ARG, not in a literal
+# coordinate or tag), and the ignores keep it that way if that ever changes.
+# The weekly keycloak-latest.yml run is what tells us a new release exists,
+# and the weekly keycloak-patches.yml run that a supported minor has a newer
+# patch than its pin.
+#
+# CI and e2e run on ubuntu-latest, so a new runner image shows up there first.
+# If an image bump breaks the e2e browser install, the fix is the Playwright
+# bump that supports the new image (the "playwright" group below). release.yml
+# stays on a pinned image, moved forward once CI has proved the new one.
+#
+# Schema: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+
+version: 2
+
+# nginx is pinned in a Compose file and in the React example's Dockerfile, and
+# the two tags must match (e2e/scripts/edge-image.test.ts), so one pull request
+# updates the images of both.
+multi-ecosystem-groups:
+  container-images:
+    schedule:
+      interval: "weekly"
+      day: "monday"
+
+updates:
+  # npm: the root workspace, one lockfile. The e2e suite (e2e/) is the package
+  # CI installs and tests.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      # First, so it wins over the groups below (a dependency joins the first
+      # group it matches). The version is also what the e2e browsers install
+      # for, so it is reviewed on its own.
+      playwright:
+        patterns: ["@playwright/*", "playwright", "playwright-core"]
+      npm-dev:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      npm-prod:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+
+  # Gradle: the Keycloak providers and e2e fixtures (JUnit, Mockito, Jersey,
+  # the Gradle wrapper, the buildSrc plugins).
+  - package-ecosystem: "gradle"
+    directory: "/keycloak"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    ignore:
+      # Pinned per provider module under the Keycloak support policy; see the
+      # header. Covers every Keycloak artifact, at any version.
+      - dependency-name: "org.keycloak:*"
+    groups:
+      gradle-minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # GitHub Actions: the workflows' `uses:` references.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # Dockerfiles: keycloak/Dockerfile (eclipse-temurin build stage, Keycloak
+  # base image).
+  - package-ecosystem: "docker"
+    directory: "/keycloak"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    ignore:
+      # The Keycloak base image is the stack's KEYCLOAK_VERSION; see the header.
+      - dependency-name: "quay.io/keycloak/keycloak"
+      # A new Java major is a toolchain decision (the Gradle toolchain is 21),
+      # not a routine bump.
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+    groups:
+      dockerfiles:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+
+  # The React example's Dockerfile: its Node build stage, and the edge's nginx
+  # image, which must match the nginx tag in compose/docker-compose.yml.
+  - package-ecosystem: "docker"
+    directory: "/examples/react-login"
+    multi-ecosystem-group: "container-images"
+    patterns: ["*"]
+    ignore:
+      # A new Node major is a toolchain decision, not a routine bump.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+
+  # Compose files: postgres, nginx, mailpit and node images. Dependabot reads
+  # every docker-compose*.yml / compose*.yml in each directory (the production
+  # file at the root; the base, override and e2e files in compose/). Keycloak's
+  # version is always ${KEYCLOAK_VERSION}, so no Compose file pins it.
+  - package-ecosystem: "docker-compose"
+    directories: ["/", "/compose"]
+    multi-ecosystem-group: "container-images"
+    patterns: ["*"]
+    ignore:
+      # A new PostgreSQL major is a data-directory migration for every
+      # deployment, and the supported-major window is set by hand.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      # The e2e helper container (saml-sp) runs the same Node as CI. A new
+      # Node major is a toolchain decision, not a routine bump.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]

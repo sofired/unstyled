@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unstyled fixture login UI</title>
+    <!-- The client helper's built files, which the e2e suite's
+         `npm run build:login-ui` writes to ./client/. -->
+    <script type="importmap">
+      {
+        "imports": {
+          "@sofired/unstyled-keycloak-client": "/login/client/index.js",
+          "@sofired/unstyled-keycloak-client/checks": "/login/client/checks.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1>Sign in</h1>
+      <p id="status" data-testid="status">Loading…</p>
+      <div id="errors" data-testid="errors" role="alert"></div>
+      <p id="messages" data-testid="messages"></p>
+      <nav id="links" data-testid="links" hidden></nav>
+      <nav id="languages" data-testid="languages" aria-label="Language" hidden></nav>
+      <output id="oob-code" data-testid="oob-code" hidden></output>
+      <ol id="recovery-codes" data-testid="recovery-codes" hidden></ol>
+      <form id="login-form" hidden>
+        <fieldset id="fields"></fieldset>
+        <button type="submit" data-testid="submit">Sign in</button>
+      </form>
+      <pre id="result" data-testid="result" hidden></pre>
+    </main>
+    <script
+      type="module"
+      src="/login/app.js"
+      onerror="document.getElementById('status').textContent = 'The client helper is not built: run npm run build:login-ui --workspace @sofired/unstyled-e2e'"
+    ></script>
+  </body>
+</html>

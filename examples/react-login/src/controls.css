@@ -1,0 +1,63 @@
+/* Shared control styling. Each presentation supplies its own palette. */
+:root {
+  --error: #b91c1c;
+  --error-bg: #fef2f2;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --error: #fca5a5; --error-bg: #3b1219; }
+}
+*, ::before, ::after { box-sizing: border-box; }
+body { margin: 0; }
+h1 { margin: 0 0 1.5rem; font-size: 2rem; line-height: 1.15; letter-spacing: -0.03em; text-wrap: balance; }
+p { margin: 0 0 1rem; }
+.alert, .note, .status { padding: 0.65rem 0.9rem; border-radius: 8px; }
+/* The status region stays in the page when empty, so it is hidden by size, not display. */
+.status:empty { height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
+.alert { color: var(--error); background: var(--error-bg); font-weight: 600; }
+.note, .status { color: var(--info); background: var(--info-bg); }
+/* A warning triangle, drawn in CSS: errors are not told by colour alone, and no text is added. */
+.alert::before, .field-error::before {
+  content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.45em;
+  background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.field { display: grid; gap: 0.35rem; margin-bottom: 1rem; }
+.field-checkbox { grid-template-columns: auto 1fr; align-items: center; }
+.field-checkbox label { grid-column: 1 / -1; grid-row: 1; display: flex; align-items: center; min-height: 44px; padding-inline-start: 1.75rem; }
+.field-checkbox input { grid-column: 1; grid-row: 1; margin: 0; }
+.field-checkbox small { grid-column: 1 / -1; }
+label { font-weight: 600; font-size: 0.9rem; }
+input, select {
+  width: 100%; padding: 0.7rem 0.85rem; font: inherit; font-weight: 400;
+  color: var(--text); background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius-input);
+}
+input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--brand); }
+input[readonly] { background: transparent; border-style: dashed; }
+.password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+.password-entry .password-visibility {
+  margin: 0; min-width: 44px; min-height: 44px; padding: 0.35rem 0.65rem;
+  background: var(--info-bg); color: var(--brand); border: 1px solid transparent; font-size: 0.875rem;
+}
+.password-visibility:hover { border-color: var(--brand); }
+[aria-invalid] { border-color: var(--error); }
+.field-error { color: var(--error); font-size: 0.875rem; font-weight: 600; }
+button {
+  padding: 0.75rem 1.25rem; margin: 0.25rem 0.5rem 0.5rem 0; font: inherit; font-weight: 700;
+  border: 2px solid var(--brand); border-radius: var(--radius-input); cursor: pointer;
+}
+button.primary { width: 100%; margin-right: 0; color: var(--surface); background: var(--brand); }
+button.primary:hover:not(:disabled) { background: var(--brand-strong); border-color: var(--brand-strong); }
+button.secondary, .alert button { color: var(--brand); background: transparent; }
+button.secondary:hover:not(:disabled) { background: var(--info-bg); }
+.alert button { border-color: currentColor; color: inherit; }
+.alert button:hover { background: var(--surface); }
+.retry-notice button { display: block; min-height: 44px; margin: 0.5rem 0 0; }
+button:disabled { opacity: 0.6; cursor: progress; }
+.links { margin: 1rem 0 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.links li:not(.provider-link) + .provider-link {
+  margin-top: 0.35rem; padding-top: 0.7rem; border-top: 1px solid color-mix(in srgb, var(--line) 35%, var(--surface));
+}
+a { color: var(--brand); font-weight: 600; text-underline-offset: 0.2em; }
+a:hover { color: var(--brand-strong); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+button.primary:focus-visible { outline-color: var(--text); }

@@ -1,0 +1,36 @@
+# Serves examples/react-login in place of the fixture SPA: the edge becomes an
+# image built from examples/react-login/Dockerfile (nginx with the example's
+# built files at /srv/login-ui), and no longer mounts the fixture there. Used by
+#
+#   - examples/react-login/compose.yml, for "docker compose up" in that folder;
+#   - the e2e run of e2e/react-login.browser.spec.ts, which lists it before
+#     compose/docker-compose.e2e.yml in COMPOSE_FILE (see docs/development/testing.md).
+#
+# It needs compose/docker-compose.override.yml before it, which defines the demo-app
+# service this file points at the Fieldwork demo realm.
+#
+# `!override` replaces the edge's volume list, so this file repeats the mounts
+# compose/docker-compose.yml gives the edge, minus the fixture. A later file, such as
+# compose/docker-compose.e2e.yml, can still replace one of them by its target path.
+services:
+  keycloak:
+    volumes:
+      - ../examples/react-login/fieldwork-demo-realm.json:/opt/keycloak/data/import/fieldwork-demo-realm.json:ro
+
+  # The demo app (compose/docker-compose.override.yml) signs in to the Fieldwork demo
+  # realm, whose demo-app client matches test-realm's.
+  demo-app:
+    environment:
+      DEMO_IDP_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}/realms/fieldwork-demo
+      DEMO_IDP_INTERNAL_URL: http://keycloak:8080/realms/fieldwork-demo
+
+  edge:
+    image: unstyled-react-login-edge
+    build:
+      context: ..
+      dockerfile: examples/react-login/Dockerfile
+      target: edge
+    volumes: !override
+      - ../e2e/edge/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../e2e/edge/login-headers.conf:/etc/nginx/login-headers.conf:ro
+      - ../e2e/edge/client-cert-off.conf:/etc/nginx/client-cert.conf:ro

@@ -1,0 +1,10 @@
+# What examples/react-login/Dockerfile reads, and nothing else.
+*
+!package.json
+!package-lock.json
+!e2e/package.json
+!packages/contract
+!packages/client
+!examples/react-login
+**/node_modules
+**/dist

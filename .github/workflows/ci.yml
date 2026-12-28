@@ -1,0 +1,357 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/**
+  pull_request:
+  # A merge queue (repository settings) runs CI on the merged result. Without
+  # this trigger a queued pull request never gets its checks and cannot merge.
+  merge_group:
+
+# One run per ref, and a newer run cancels an older one on a pull request or a
+# feature branch. A merge group's ref is unique to its queue entry, so entries
+# never cancel each other. Each push to main gets its own group (its commit),
+# because even with cancel-in-progress off a newer pending run replaces an
+# older pending one in the same group: every merged commit runs its e2e, or
+# warm-cache when e2e is skipped, and either seeds the image cache.
+concurrency:
+  group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Unit tests run once: the e2e workspace's scripts, and every provider
+  # module, each compiled and tested against its own Keycloak minor.
+  unit:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # The root install covers every npm workspace; this job type-checks
+      # and tests each one, and builds the client package.
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Type-check the e2e workspace, including its tests
+        run: npm run typecheck --workspace @sofired/unstyled-e2e
+
+      - name: Type-check the contract package, including its generator and tests
+        run: npm run typecheck --workspace @sofired/unstyled-keycloak-contract
+
+      - name: Type-check the client package, including its tests
+        run: npm run typecheck --workspace @sofired/unstyled-keycloak-client
+
+      # The payload-check, page-coverage, Markdown-link, coverage-summary and
+      # Maven POM scripts, and the SPA's URL checks.
+      - name: Run the e2e workspace's script tests
+        run: npm test --workspace @sofired/unstyled-e2e
+
+      - name: Run the contract package's generator tests
+        run: npm test --workspace @sofired/unstyled-keycloak-contract
+
+      # The URL checks with their adversarial tables, the response mapping, and
+      # a build whose output must not import the private contract package.
+      - name: Run the client package's tests
+        run: npm test --workspace @sofired/unstyled-keycloak-client
+
+      - name: Build the client package
+        run: npm run build --workspace @sofired/unstyled-keycloak-client
+
+      # Type-checks and builds the React example against the client's built
+      # files (both scripts build the client first).
+      - name: Type-check the React example
+        run: npm run typecheck --workspace @sofired/unstyled-react-login-example
+
+      - name: Build the React example
+        run: npm run build --workspace @sofired/unstyled-react-login-example
+
+      # Reads two files, so it needs no e2e stack: the contract's Page
+      # coverage table, which the integrator guide links to, must list the
+      # same pages as spa-page-aliases.json.
+      - name: Check the contract's page coverage table
+        run: npm run check:page-coverage --workspace @sofired/unstyled-e2e
+
+      # Regenerates the TypeScript types from the schema and fails on any
+      # difference from the checked-in file. Needs no e2e stack, and the unit
+      # job runs on every event, so a schema-only pull request gets it too.
+      - name: Check the generated TypeScript types match the schema
+        run: npm run check:types --workspace @sofired/unstyled-keycloak-contract
+
+      # Release notes come from the changelog section for the version.
+      - name: Test the release-notes script
+        run: .github/scripts/release-notes.test.sh
+
+      # The release workflow's npm jobs both publish through this script.
+      - name: Test the npm publish script
+        run: .github/scripts/npm-publish.test.sh
+
+      # The changes and result jobs below decide through these two scripts.
+      - name: Test the scripts that pick CI's jobs and check their results
+        run: |
+          .github/scripts/ci-changes.test.sh
+          .github/scripts/ci-result.test.sh
+
+      # Every relative link and heading anchor in the tracked Markdown must
+      # resolve (external URLs are not checked). The unit job runs on every
+      # event, so every pull request gets this check.
+      - name: Check relative links and heading anchors in the Markdown
+        run: npm run check:markdown-links --workspace @sofired/unstyled-e2e
+
+      - name: Build and unit-test the provider for every supported Keycloak minor
+        working-directory: keycloak
+        run: ./gradlew build --console=plain
+
+      # Informational, with no threshold: line and branch coverage per module
+      # and the least-covered classes, from the JaCoCo XML the build wrote. A
+      # missing or unreadable report is a warning and a line in the summary,
+      # never a failure.
+      - name: Summarize the provider's test coverage
+        run: npm run coverage:summary --workspace @sofired/unstyled-e2e --silent >> "$GITHUB_STEP_SUMMARY"
+
+      # Apache-2.0 section 4: every provider JAR, main and sources, carries
+      # LICENSE and NOTICE under META-INF/ (unstyled.keycloak-provider).
+      - name: Check the provider JARs carry LICENSE and NOTICE
+        working-directory: keycloak
+        run: |
+          set -euo pipefail
+          ./gradlew sourcesJar --console=plain
+          # Each provider module must have produced its main JAR and its
+          # sources JAR, so a module that stopped producing one can't pass by
+          # omission. Every JAR found is then checked.
+          shopt -s nullglob
+          for module in providers/unstyled-keycloak-*/; do
+            name="$(basename "${module}")"
+            main=0 sources=0
+            for jar in "${module}build/libs/${name}"-*.jar; do
+              case "${jar}" in
+                *-sources.jar) sources=$((sources + 1)) ;;
+                *-javadoc.jar) ;;
+                *) main=$((main + 1)) ;;
+              esac
+            done
+            test "${main}" -ge 1 || { echo "${name} built no main JAR" >&2; exit 1; }
+            test "${sources}" -ge 1 || { echo "${name} built no sources JAR" >&2; exit 1; }
+          done
+          jars=$(find providers -path 'providers/unstyled-keycloak-*/build/libs/*.jar' | sort)
+          for jar in ${jars}; do
+            for entry in META-INF/LICENSE META-INF/NOTICE; do
+              unzip -l "${jar}" "${entry}" > /dev/null || { echo "${jar} lacks ${entry}" >&2; exit 1; }
+            done
+            echo "${jar}: LICENSE and NOTICE present"
+          done
+
+      # The Maven publication of every provider module, unsigned (no signing key
+      # here), then e2e/scripts/check-maven-poms.mjs: coordinates, POM
+      # metadata, sources and javadoc JARs, and no Keycloak dependency.
+      - name: Publish the provider modules to the local Maven repository
+        working-directory: keycloak
+        run: ./gradlew publishToMavenLocal -PreleaseVersion=0.0.0-ci --console=plain
+
+      - name: Check the published POMs and JARs
+        run: npm run check:maven-poms --workspace @sofired/unstyled-e2e -- --version 0.0.0-ci
+
+  # The Keycloak releases the e2e suite runs on: the oldest and the newest
+  # supported minor. The newest is the stack's pin in .env; the oldest
+  # is the oldest provider module's release, so the matrix follows the modules
+  # as minors are added and dropped, with no versions repeated here.
+  versions:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    outputs:
+      keycloak: ${{ steps.versions.outputs.keycloak }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Read the oldest and newest supported Keycloak releases
+        id: versions
+        run: |
+          set -euo pipefail
+          newest=$(sed -n 's/^KEYCLOAK_VERSION=//p' .env | tail -n 1)
+          oldest_module=$(find keycloak/providers -maxdepth 1 -type d -name 'unstyled-keycloak-*' | sort -V | head -n 1)
+          oldest=$(sed -n 's/.*keycloakVersion = "\(.*\)".*/\1/p' "${oldest_module}/build.gradle.kts")
+          test -n "${newest}" && test -n "${oldest}"
+          if [ "${oldest}" = "${newest}" ]; then
+            echo "keycloak=[\"${newest}\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "keycloak=[\"${oldest}\", \"${newest}\"]" >> "$GITHUB_OUTPUT"
+          fi
+          echo "e2e on Keycloak ${oldest} (oldest supported) and ${newest} (newest)"
+
+  # Decides whether e2e and smoke run. e2e runs on a push to main, unless
+  # every file the push changes is on the skip list in
+  # .github/scripts/ci-changes.sh, so a new path runs e2e until someone
+  # decides it can't affect the suite. Pull requests, merge groups and feature
+  # branches don't run it; the release gate and the weekly run cover every
+  # supported minor. smoke runs on a pull request or merge group that changes
+  # the provider, its script, this workflow or the scripts that decide its
+  # jobs (.github/scripts/ci-*). A file renamed onto the skip list also counts
+  # under its old path (--no-renames), so it still runs e2e.
+  changes:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.diff.outputs.e2e }}
+      smoke: ${{ steps.diff.outputs.smoke }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide whether the change needs e2e
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          BEFORE: ${{ github.event.before }}
+        run: .github/scripts/ci-changes.sh
+
+  # The e2e matrix. When `changes` says to skip it, GitHub reports the skipped
+  # job as a success, so it does not block a required check or a merge. But
+  # the checks it creates when it runs are named per Keycloak version
+  # ("e2e / Keycloak <version>"), a skipped matrix job reports a single check
+  # under a different name, and the versions change as modules are added: do
+  # not require those by name. `CI result` below covers e2e and smoke.
+  e2e:
+    needs: [versions, changes]
+    if: needs.changes.outputs.e2e == 'true'
+    name: e2e
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak: ${{ fromJSON(needs.versions.outputs.keycloak) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      keycloak: ${{ matrix.keycloak }}
+
+  # Builds the provider JAR of the newest minor, builds it into a vanilla
+  # Keycloak with kc.sh build and starts that with start --optimized
+  # (.github/scripts/smoke-provider-jars.sh). Runs when `changes` says the
+  # provider, the script or this workflow changed. Skipped is a success, as
+  # for e2e, and `CI result` checks it.
+  smoke:
+    needs: changes
+    if: needs.changes.outputs.smoke == 'true'
+    name: smoke
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Build the provider JARs of the newest minor
+        id: build
+        run: |
+          set -euo pipefail
+          minor=$(find keycloak/providers -maxdepth 1 -type d -name 'unstyled-keycloak-*' | sed 's/.*unstyled-keycloak-//' | sort -V | tail -n 1)
+          test -n "${minor}"
+          echo "minor=${minor}" >> "$GITHUB_OUTPUT"
+          cd keycloak
+          ./gradlew ":providers:unstyled-keycloak-${minor}:jar" ":providers:unstyled-keycloak-${minor}:sourcesJar" \
+            -PreleaseVersion=0.0.0-ci --console=plain
+
+      - name: Install the script's tools
+        run: |
+          set -euo pipefail
+          missing=()
+          for tool in jq unzip curl; do command -v "${tool}" >/dev/null || missing+=("${tool}"); done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q "${missing[@]}"
+          fi
+          docker version --format '{{.Server.Version}}'
+
+      - name: Registration-test the provider JAR in Keycloak
+        env:
+          MINOR: ${{ steps.build.outputs.minor }}
+        run: .github/scripts/smoke-provider-jars.sh 0.0.0-ci "${MINOR}"
+
+  # Lints the production Compose file against its env example
+  # (.github/scripts/check-production-compose.sh): the YAML parses, every
+  # required variable is set, and the file and the example read and document
+  # the same variables. It starts nothing, takes seconds and runs on every
+  # event, so the e2e skip list can leave both files out.
+  production-compose:
+    name: production-compose
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Lint docker-compose.production.yml with production.env.example
+        run: .github/scripts/check-production-compose.sh
+
+  # On main, when `changes` skipped e2e, rebuilds the e2e images on the oldest
+  # and newest minor and writes them to the image cache, without the suite.
+  # Only main writes that cache, which every other run reads; an e2e run on
+  # main writes it itself.
+  warm-cache:
+    needs: [versions, changes]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.e2e != 'true'
+    name: warm-cache
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak: ${{ fromJSON(needs.versions.outputs.keycloak) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      keycloak: ${{ matrix.keycloak }}
+      build-only: true
+
+  # The aggregate of every job above, required by the ruleset and the merge
+  # queue's rules: e2e and smoke count through it, not by name. It is green
+  # when unit, versions, changes and production-compose passed and e2e and
+  # smoke each either passed or were skipped because `changes` said so, and red
+  # when anything failed or was cancelled. It runs even when a job it needs
+  # failed or was skipped, which a plain required check on the skipped job
+  # would not catch.
+  result:
+    name: CI result
+    needs: [unit, versions, changes, e2e, smoke, production-compose]
+    if: always()
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check every job's result
+        env:
+          E2E_WANTED: ${{ needs.changes.outputs.e2e }}
+          SMOKE_WANTED: ${{ needs.changes.outputs.smoke }}
+          UNIT: ${{ needs.unit.result }}
+          VERSIONS: ${{ needs.versions.result }}
+          CHANGES: ${{ needs.changes.result }}
+          E2E: ${{ needs.e2e.result }}
+          SMOKE: ${{ needs.smoke.result }}
+          PRODUCTION_COMPOSE: ${{ needs.production-compose.result }}
+        run: .github/scripts/ci-result.sh

@@ -1,0 +1,60 @@
+# The e2e stack: the dev stack plus Keycloak extensions only the e2e suite
+# uses. Never part of a deployment. Start it with all three files, for example
+#
+#   COMPOSE_FILE=compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml docker compose up -d --build
+#
+# The fixtures JAR also holds FilterFailure, which e2e/fail-open.spec.ts uses to
+# make a filter fail. Build the fixtures JAR first: cd keycloak && ./gradlew :providers:e2e-fixtures:jar
+# The login-json provider needs no host build: the image has it. The fixtures
+# are mounted over the built image only here, so they never ship in it;
+# Keycloak's start-dev re-runs its build at startup to register them.
+#
+# X.509 client-certificate sign-in (the threat model's "Not covered here"
+# lists the header). Keycloak reads the certificate from the `Client-Cert`
+# header (its rfc9440 lookup) and trusts the header only from the edge, as it
+# does X-Forwarded-*. The edge normally clears the header; here it forwards it,
+# so the specs' own header stands in for a TLS terminator that verified the
+# certificate.
+services:
+  keycloak:
+    environment:
+      # Build-time option: start-dev rebuilds, so the environment is enough here.
+      # An image built with `kc.sh build` needs it on that command line.
+      KC_SPI_X509CERT_LOOKUP__PROVIDER: rfc9440
+      # The test CA, so the authenticator can revalidate the certificate's chain.
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/truststores/x509-test-ca.pem
+    volumes:
+      # A custom required action rendering its own template, which the JSON
+      # contract has no form for, so it exercises the page fallback
+      # (docs/contracts/json-login-v1.md#page-fallback).
+      # The same JAR holds FilterFailure, which makes one of Unstyled's filters fail
+      # on a request that asks (e2e/fail-open.spec.ts).
+      - ../keycloak/providers/e2e-fixtures/build/libs/e2e-fixtures-0.1.0-SNAPSHOT.jar:/opt/keycloak/providers/e2e-fixtures-0.1.0-SNAPSHOT.jar:ro
+      # A realm whose login flow tries the X.509 authenticator first (a
+      # <realm>-realm.json name, as Keycloak's import needs).
+      - ../e2e/keycloak/x509-realm-realm.json:/opt/keycloak/data/import/x509-realm-realm.json:ro
+      - ../e2e/fixtures/x509/ca.pem:/opt/keycloak/conf/truststores/x509-test-ca.pem:ro
+  edge:
+    volumes:
+      - ../e2e/edge/client-cert-forward.conf:/etc/nginx/client-cert.conf:ro
+  # The relying-party fixture again, on the internal network: Keycloak sends a
+  # SAML back-channel LogoutRequest itself, from its container, and cannot
+  # reach the fixture the e2e run starts on the host (the host's firewall
+  # drops the container's traffic). The SAML back-channel logout test
+  # (e2e/saml-logout.spec.ts) reads what arrived through the published port.
+  saml-sp:
+    image: node:22-alpine
+    command: ["node", "/fixture/server.mjs"]
+    environment:
+      RP_PORT: "4002"
+    volumes:
+      - ../e2e/fixtures/relying-party:/fixture:ro
+    ports:
+      - "127.0.0.1:${SAML_SP_HOST_PORT:-4002}:4002"
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4002/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

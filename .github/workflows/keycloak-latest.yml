@@ -1,0 +1,290 @@
+name: Keycloak latest
+
+# Three checks, weekly:
+# - every supported Keycloak minor, at its provider module's release, through
+#   the full e2e suite (merges to main run it on the oldest and newest only);
+# - the newest stable Keycloak release of any major, which may be a minor with
+#   no provider module yet, or a new major: the nearest module is compiled and
+#   unit-tested against it and the full e2e suite runs on a stack built with
+#   it. Keycloak releases can change the protected internals the provider
+#   relies on, so this catches drift before a new minor is added to the
+#   supported set. The summary and the issue say when the release is a new
+#   minor or a new major;
+# - docker-compose.production.yml, booted as shipped with throwaway secrets
+#   (start --optimized with PostgreSQL).
+#
+# Not a merge gate: it has no pull_request trigger, so it never appears on a
+# PR and cannot be a required check. A red run on main opens an issue, or
+# comments on the open one (notify-issue.yml), and means "read the checklist in
+# docs/keycloak-upgrade-checklist.md", not "something merged is broken".
+
+on:
+  schedule:
+    # Mondays, 05:17 UTC.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: keycloak-latest
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Every supported minor at its pinned release: merges to main run e2e on the
+  # oldest and newest only, so the minors between are covered here.
+  supported-minors:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    outputs:
+      keycloak: ${{ steps.modules.outputs.keycloak }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Read every provider module's Keycloak release
+        id: modules
+        run: |
+          set -euo pipefail
+          versions=$(find keycloak/providers -maxdepth 2 -path '*/unstyled-keycloak-*/build.gradle.kts' -print0 \
+            | xargs -0 sed -n 's/.*keycloakVersion = "\(.*\)".*/"\1"/p' | sort -V | paste -sd, -)
+          test -n "${versions}"
+          echo "keycloak=[${versions}]" >> "$GITHUB_OUTPUT"
+          echo "Supported minors: ${versions}"
+
+  e2e-supported:
+    needs: supported-minors
+    name: e2e
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak: ${{ fromJSON(needs.supported-minors.outputs.keycloak) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      keycloak: ${{ matrix.keycloak }}
+
+  # Pull requests lint the production Compose file; this boots it, so a change
+  # to a floating image (postgres:16-alpine, or the builder image) shows up
+  # here. The Keycloak version is pinned in .env. The script waits for the
+  # health check, then asserts a JSON login page and the browser 303 hand-off.
+  production-compose:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Boot docker-compose.production.yml and check the login page
+        run: .github/scripts/smoke-production-compose.sh
+
+  newest:
+    name: newest stable release
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 45
+    outputs:
+      newest: ${{ steps.version.outputs.newest }}
+      kind: ${{ steps.kind.outputs.kind }}
+      note: ${{ steps.kind.outputs.note }}
+    env:
+      # Same e2e stack and ports as ci.yml.
+      COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml
+      KEYCLOAK_HOST_PORT: 18080
+      EDGE_HOST_PORT: 13000
+      PUBLIC_ORIGIN: http://localhost:13000
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # KEYCLOAK_VERSION in .env stays the only pinned version. The newest
+      # release is passed to Gradle as -PkeycloakVersion and to Compose through
+      # the environment, which overrides .env for the run.
+      - name: Resolve the newest stable Keycloak
+        id: version
+        run: |
+          pinned="$(sed -n 's/^KEYCLOAK_VERSION=\(.*\)$/\1/p' .env | tail -n 1)"
+          newest="$(.github/scripts/resolve-latest-keycloak.sh any)"
+          if [ "$newest" = "$pinned" ]; then
+            relation="the pinned version"
+          else
+            relation="newer than the pinned ${pinned}"
+          fi
+          {
+            echo "pinned=${pinned}"
+            echo "newest=${newest}"
+            echo "relation=${relation}"
+          } >> "$GITHUB_OUTPUT"
+          echo "KEYCLOAK_VERSION=${newest}" >> "$GITHUB_ENV"
+          echo "Keycloak ${newest} (${relation})"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      # Says whether the release is one of a supported minor, a new minor with
+      # no module yet, or a new major (e2e/scripts/classify-keycloak-release.mjs),
+      # against the Keycloak release each provider module builds on.
+      - name: Classify the release against the provider modules
+        id: kind
+        continue-on-error: true
+        env:
+          NEWEST: ${{ steps.version.outputs.newest }}
+        run: |
+          set -euo pipefail
+          modules=$(find keycloak/providers -maxdepth 2 -path '*/unstyled-keycloak-*/build.gradle.kts' -print0 \
+            | xargs -0 sed -n 's/.*keycloakVersion = "\(.*\)".*/\1/p' | sort -V)
+          test -n "${modules}"
+          # shellcheck disable=SC2086 # one argument per module release
+          node e2e/scripts/classify-keycloak-release.mjs "${NEWEST}" ${modules} | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      # The fixture SPA loads the client helper's built files from its own
+      # directory, which the edge serves at /login/client/.
+      - name: Build the client helper into the fixture SPA
+        run: npm run build:login-ui --workspace @sofired/unstyled-e2e
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      # Each stage below runs unless the one before it that it depends on
+      # failed, so one red run says everything that broke: a compile error does
+      # not hide an e2e result, and failing unit tests do not hide it either.
+      # Any failed step still fails the job.
+
+      # Compiles the provider (main and test sources) and the e2e fixtures
+      # against the newest Keycloak. A changed or removed SPI method fails here.
+      # The provider module is the newest release's own, or the nearest one
+      # below it when Keycloak has shipped a minor with no module yet.
+      - name: Compile the provider and e2e fixtures against ${{ steps.version.outputs.newest }}
+        id: compile
+        working-directory: keycloak
+        run: ./gradlew providerTestClasses providerJar :providers:e2e-fixtures:jar -PkeycloakVersion="${{ steps.version.outputs.newest }}" --console=plain
+
+      # Includes the LoginFormsPages coverage test (a page constant Keycloak
+      # added that the provider has no decision for fails here) and
+      # LoginTemplatesRoutedTest (a stock login template that is neither
+      # routed nor on its list fails here).
+      - name: Run the provider unit tests against ${{ steps.version.outputs.newest }}
+        id: unit
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        working-directory: keycloak
+        run: ./gradlew providerTest -PkeycloakVersion="${{ steps.version.outputs.newest }}" --console=plain
+
+      # The Dockerfile compiles the provider again inside the image, against
+      # the KEYCLOAK_VERSION build arg Compose takes from the environment.
+      - name: Start local stack on Keycloak ${{ steps.version.outputs.newest }}
+        id: stack
+        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        run: docker compose up -d --build
+
+      - name: Run end-to-end tests
+        id: e2e
+        if: ${{ !cancelled() && steps.stack.outcome == 'success' }}
+        env:
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+          UNSTYLED_PAYLOAD_DIR: ${{ github.workspace }}/e2e/test-results/payloads
+        run: npx playwright test --config e2e/playwright.config.ts
+
+      - name: Validate recorded payloads against the json-login-v1 contract
+        id: payloads
+        if: ${{ !cancelled() && steps.e2e.outcome == 'success' }}
+        run: npm run check:payloads --workspace @sofired/unstyled-e2e -- "${{ github.workspace }}/e2e/test-results/payloads"
+
+      - name: Show compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop local stack
+        if: always()
+        run: docker compose down -v
+
+      - name: Summarize
+        if: always()
+        env:
+          NEWEST: ${{ steps.version.outputs.newest }}
+          PINNED: ${{ steps.version.outputs.pinned }}
+          RELATION: ${{ steps.version.outputs.relation }}
+          KIND: ${{ steps.kind.outputs.kind }}
+          NOTE: ${{ steps.kind.outputs.note }}
+          COMPILE: ${{ steps.compile.outcome }}
+          UNIT: ${{ steps.unit.outcome }}
+          STACK: ${{ steps.stack.outcome }}
+          E2E: ${{ steps.e2e.outcome }}
+          PAYLOADS: ${{ steps.payloads.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$NEWEST" ]; then
+            {
+              echo "## Keycloak latest: could not resolve a version"
+              echo
+              echo "The version lookup failed (Maven Central or quay.io unreachable, or no stable release found). Nothing was built; see the first step's log."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          icon() { case "$1" in success) echo "passed";; failure) echo "FAILED";; skipped|"") echo "not run (an earlier stage failed)";; *) echo "$1";; esac; }
+          {
+            echo "## Keycloak ${NEWEST}: $( [ "$JOB_STATUS" = success ] && echo passed || echo FAILED )"
+            echo
+            echo "Newest stable release is **${NEWEST}**, ${RELATION}."
+            case "${KIND}" in
+              new-major | new-minor | unsupported) echo; echo "**Needs a decision:** ${NOTE}" ;;
+              supported-minor) echo; echo "${NOTE}" ;;
+              *) echo; echo "The release could not be classified against the provider modules; see that step's log." ;;
+            esac
+            echo
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Provider and e2e fixtures compile | $(icon "$COMPILE") |"
+            echo "| Provider unit tests (incl. LoginFormsPages coverage and LoginTemplatesRoutedTest) | $(icon "$UNIT") |"
+            echo "| Image builds and the stack starts | $(icon "$STACK") |"
+            echo "| Playwright e2e suite | $(icon "$E2E") |"
+            echo "| Recorded payloads match the schema | $(icon "$PAYLOADS") |"
+            if [ "$JOB_STATUS" != success ]; then
+              echo
+              echo "Start with the first failed step above, then follow [docs/keycloak-upgrade-checklist.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/main/docs/keycloak-upgrade-checklist.md): a compile error or a failing LoginFormsPages test points at a changed SPI; a failing LoginTemplatesRoutedTest points at a new stock template; an e2e failure points at changed template fields or flows."
+              echo "This job is informational and is not a merge gate."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # A failed run on main opens one issue, or comments on the open one
+  # (notify-issue.yml keys it by label and title), so nobody has to read the
+  # Actions tab to find out. failure() is true when any job above failed. The
+  # issue is not a merge gate.
+  notify:
+    needs: [supported-minors, e2e-supported, production-compose, newest]
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/notify-issue.yml
+    with:
+      title: The weekly Keycloak run is failing
+      label: keycloak-latest
+      body: |
+        The weekly Keycloak run failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+        | Check | Result |
+        | --- | --- |
+        | Supported minors, read from the modules | ${{ needs.supported-minors.result }} |
+        | e2e on every supported minor | ${{ needs.e2e-supported.result }} |
+        | docker-compose.production.yml | ${{ needs.production-compose.result }} |
+        | Newest stable release (${{ needs.newest.outputs.newest || 'not resolved' }}) | ${{ needs.newest.result }} |
+
+        ${{ needs.newest.outputs.note }}
+
+        Start with the first failed job, then follow [docs/keycloak-upgrade-checklist.md](${{ github.server_url }}/${{ github.repository }}/blob/main/docs/keycloak-upgrade-checklist.md).
+        The run is not a merge gate. Close this issue once the cause is fixed; the next failure opens a new one.

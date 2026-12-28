@@ -1,0 +1,117 @@
+# Keycloak trusts X-Forwarded-* headers from exactly one address: the edge's
+# fixed IP on the internal network below (see the threat model). Anything
+# else that reaches Keycloak -- including the host via the dev-only published
+# port, whose traffic arrives from the network gateway -- has its forwarded
+# headers ignored. UNSTYLED_EDGE_IP and UNSTYLED_INTERNAL_GATEWAY must lie inside
+# UNSTYLED_INTERNAL_SUBNET; override all three together if the default subnet
+# collides with a network on your host (Docker refuses a gateway outside the
+# subnet).
+#
+# The edge is a small nginx (e2e/edge/nginx.conf): the fixture login SPA at
+# /login and everything else to Keycloak, on one origin. Unstyled ships no edge;
+# a deployment brings its own (docs/production.md). Keycloak
+# builds its URLs from a fixed KC_HOSTNAME, the public origin below, so a
+# forged Host or X-Forwarded-Host does not change them.
+
+name: unstyled-for-keycloak
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: ${UNSTYLED_INTERNAL_SUBNET:-172.31.250.0/24}
+          gateway: ${UNSTYLED_INTERNAL_GATEWAY:-172.31.250.1}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    # Keycloak with the login-json provider and unstyled theme built in, from
+    # keycloak/Dockerfile. KEYCLOAK_VERSION comes from .env (the same value
+    # Gradle compiles the provider against). start-dev rebuilds Keycloak at
+    # startup, so a provider mounted over the image (the e2e fixtures) is
+    # picked up. No Keycloak image is published: a real deployment builds its
+    # own (keycloak/Dockerfile is an example) and runs it with
+    # `start --optimized`.
+    build:
+      context: ../keycloak
+      args:
+        KEYCLOAK_VERSION: ${KEYCLOAK_VERSION:?KEYCLOAK_VERSION is set in .env}
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_FEATURES: recovery-codes,update-email
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_ENABLED: "true"
+      # The public origin, the edge's. Keycloak builds every URL from it,
+      # whatever Host or X-Forwarded-Host a request carries.
+      KC_HOSTNAME: ${PUBLIC_ORIGIN:-http://localhost:3000}
+      # Trust X-Forwarded-* only from the edge's fixed address.
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: ${UNSTYLED_EDGE_IP:-172.31.250.10}
+      # Where the provider's filters hand a browser off to: the fixture SPA,
+      # served by the edge on this origin. A path only, never an origin.
+      UNSTYLED_LOGIN_UI_URL: /login
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    volumes:
+      # Keycloak imports a file only when it's named <realm>-realm.json.
+      - ../e2e/keycloak/test-realm-realm.json:/opt/keycloak/data/import/test-realm-realm.json:ro
+      # A second realm acting as an OIDC identity provider for test-realm (brokered logins).
+      - ../e2e/keycloak/upstream-realm.json:/opt/keycloak/data/import/upstream-realm.json:ro
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  edge:
+    image: nginx:1.31.11-alpine
+    # compose/docker-compose.react-login.yml replaces this list and repeats these mounts
+    # (minus the fixture), so change both together.
+    volumes:
+      - ../e2e/edge/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../e2e/edge/login-headers.conf:/etc/nginx/login-headers.conf:ro
+      # Replaced by the e2e overlay, which forwards the X.509 headers.
+      - ../e2e/edge/client-cert-off.conf:/etc/nginx/client-cert.conf:ro
+      # The fixture login SPA, served at /login.
+      - ../e2e/fixtures/login-ui:/srv/login-ui:ro
+    ports:
+      - "127.0.0.1:${EDGE_HOST_PORT:-3000}:3000"
+    networks:
+      internal:
+        ipv4_address: ${UNSTYLED_EDGE_IP:-172.31.250.10}
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

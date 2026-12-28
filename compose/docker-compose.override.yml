@@ -1,0 +1,49 @@
+# Development-only overrides, included by the React example and selected
+# explicitly when running the development or test stack.
+#
+# Publishing Keycloak's HTTP port lets local tools and the e2e suite reach
+# the admin API directly. The base file leaves it unpublished, so the only
+# entrypoint is the edge. Neither file is a
+# production deployment (start-dev, admin/admin, the test realm); see
+# docs/production.md.
+#
+# Mailpit catches the mail Keycloak sends (action-token links), so the e2e
+# suite can read it through Mailpit's API on the published port.
+services:
+  keycloak:
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8080}:8080"
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      # Loopback only: the inbox holds one-time action-token links.
+      - "127.0.0.1:${MAILPIT_HOST_PORT:-8025}:8025"
+    networks:
+      - internal
+
+  # The demo app: an ordinary OIDC client (the relying-party fixture with
+  # DEMO_IDP_URL set) at http://localhost:4000. Its Sign in button starts a
+  # login, Keycloak hands it to the stack's login UI, and the app shows who signed
+  # in. Its client is test-realm's demo-app (compose/docker-compose.react-login.yml
+  # moves it to the Fieldwork demo realm's), whose redirect and post-logout
+  # URIs name port 4000: a different DEMO_APP_HOST_PORT needs them changed too.
+  demo-app:
+    image: node:22-alpine
+    command: ["node", "/fixture/server.mjs"]
+    environment:
+      RP_PORT: "4000"
+      DEMO_APP_URL: http://localhost:${DEMO_APP_HOST_PORT:-4000}
+      DEMO_IDP_URL: ${PUBLIC_ORIGIN:-http://localhost:3000}/realms/test-realm
+      DEMO_IDP_INTERNAL_URL: http://keycloak:8080/realms/test-realm
+    volumes:
+      - ../e2e/fixtures/relying-party:/fixture:ro
+    ports:
+      - "127.0.0.1:${DEMO_APP_HOST_PORT:-4000}:4000"
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

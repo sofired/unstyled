@@ -1,0 +1,25 @@
+{
+  "realm": "upstream",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "test-realm-broker",
+      "name": "test-realm (identity brokering)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "upstream-broker-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/realms/test-realm/broker/upstream/endpoint",
+        "http://localhost:13000/realms/test-realm/broker/upstream/endpoint"
+      ],
+      "webOrigins": ["+"],
+      "defaultClientScopes": ["openid", "profile", "email"]
+    }
+  ]
+}

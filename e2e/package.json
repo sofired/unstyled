@@ -1,0 +1,46 @@
+{
+  "name": "@sofired/unstyled-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The end-to-end suite, the fixture login SPA and the realm imports for Unstyled.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:login-ui": "node ../packages/client/scripts/build.mjs fixtures/login-ui/client",
+    "pretest:e2e": "npm run build:login-ui",
+    "test:e2e": "playwright test",
+    "pretest:e2e:headed": "npm run build:login-ui",
+    "test:e2e:headed": "playwright test --reporter=list",
+    "check:markdown-links": "node scripts/check-markdown-links.mjs",
+    "check:payloads": "node scripts/check-payloads.mjs",
+    "check:page-coverage": "node scripts/check-page-coverage.mjs",
+    "coverage:summary": "node scripts/coverage-summary.mjs",
+    "check:maven-poms": "node scripts/check-maven-poms.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sofired/unstyled.git",
+    "directory": "e2e"
+  },
+  "author": {
+    "name": "Scott Escue",
+    "url": "https://sofired.io"
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@keycloak/keycloak-admin-client": "26.8.4",
+    "@playwright/test": "1.66.1",
+    "@sofired/unstyled-keycloak-contract": "*",
+    "@types/node": "26.6.12",
+    "ajv": "^8.20.0",
+    "openid-client": "6.9.1",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

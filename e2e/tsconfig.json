@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "allowJs": true
+  },
+  "include": ["scripts", "**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "test-results",
+    "playwright-report",
+    "fixtures",
+    // Specs that read untyped JSON payloads and do not typecheck yet.
+    "login-steps.spec.ts",
+    "logout.spec.ts",
+    "mfa.spec.ts",
+    "passkey-autofill.spec.ts",
+    "profile.spec.ts",
+    "registration.spec.ts",
+    "result-pages.spec.ts",
+    "saml.spec.ts"
+  ]
+}

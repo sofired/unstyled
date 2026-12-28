@@ -1,0 +1,15 @@
+# The whole stack with this example as the login page, from one command run in
+# this folder:
+#
+#   docker compose up --build --wait
+#
+# The edge is built from Dockerfile here, with the built example inside it. See
+# README.md ("Try it") and ../../compose/docker-compose.react-login.yml, which holds
+# the edge's change and is shared with the e2e run. Listing the files in one
+# include entry merges them, as -f does.
+include:
+  - path:
+      - ../../compose/docker-compose.yml
+      - ../../compose/docker-compose.override.yml
+      - ../../compose/docker-compose.react-login.yml
+    env_file: ../../.env

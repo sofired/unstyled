@@ -1,0 +1,16 @@
+node_modules
+dist
+.env
+!/.env
+playwright-report
+test-results
+.gradle
+build
+keycloak/**/build
+# Filled-in settings for docker-compose.production.yml (holds passwords).
+production.env
+# Copied from the repository root when the client package is packed.
+/packages/client/LICENSE
+/packages/client/NOTICE
+# The client helper as the fixture SPA loads it (npm run build:login-ui).
+e2e/fixtures/login-ui/client/

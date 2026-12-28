@@ -1,0 +1,59 @@
+{
+  "name": "@sofired/unstyled-keycloak-client",
+  "version": "0.0.0",
+  "description": "Browser helper for Keycloak login SPAs built on Unstyled's json-login-v1 contract: checks every URL a login SPA acts on and reads each login step's response as a typed step.",
+  "keywords": [
+    "keycloak",
+    "login",
+    "oidc",
+    "saml",
+    "spa"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./checks": {
+      "types": "./dist/checks.d.ts",
+      "default": "./dist/checks.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs && node scripts/copy-legal-files.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sofired/unstyled.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://github.com/sofired/unstyled/tree/main/packages/client#readme",
+  "bugs": {
+    "url": "https://github.com/sofired/unstyled/issues"
+  },
+  "author": {
+    "name": "Scott Escue",
+    "url": "https://sofired.io"
+  },
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "@sofired/unstyled-keycloak-contract": "*",
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

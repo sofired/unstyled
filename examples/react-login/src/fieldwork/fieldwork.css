@@ -1,0 +1,228 @@
+.fieldwork {
+  --canvas: #f5f7ff;
+  --surface: #fff;
+  --text: #15234a;
+  --line: #647897;
+  --brand: #153aae;
+  --brand-strong: #102981;
+  --info: #183789;
+  --info-bg: #eaf0ff;
+  --header: #1439b3;
+  --header-text: #f7faff;
+  --header-accent: #d8e5ff;
+  --radius-input: 8px;
+  --form-width: 28rem;
+  --gutter: clamp(1rem, 4vw, 2rem);
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--text);
+}
+
+.fieldwork-registration {
+  --registration-gap: clamp(0.625rem, 2vh, 1rem);
+}
+
+.fieldwork ::selection { background-color: var(--brand); color: var(--surface); }
+
+.fieldwork-header {
+  padding: clamp(0.375rem, 1.5vw, 0.875rem) var(--gutter);
+  background: var(--header);
+  color: var(--header-text);
+}
+.fieldwork-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+  max-width: var(--form-width);
+  min-height: 44px;
+  margin-inline: auto;
+}
+.fieldwork-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: clamp(1.25rem, 3vw, 1.625rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.fieldwork-mark {
+  position: relative;
+  flex: none;
+  width: 1.5rem;
+  height: 1.75rem;
+  border-radius: 0.2rem 0.35rem 0.35rem 0.2rem;
+  background: var(--header-accent);
+  color: var(--header);
+}
+/* The spine and rules give the small mark the shape of a field notebook. */
+.fieldwork-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0.25rem;
+  width: 1px;
+  background: currentColor;
+}
+.fieldwork-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0.5rem 0.3rem auto 0.5rem;
+  height: 1px;
+  background: currentColor;
+  box-shadow: 0 4px currentColor, 0 8px currentColor;
+}
+.fieldwork-header a, .recovery-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 0.35rem;
+}
+.fieldwork-header a { color: var(--header-text); }
+.fieldwork-header a:hover { color: var(--header-accent); }
+.fieldwork-header a:focus-visible { outline-color: var(--header-accent); }
+.sign-in-recovery { margin-block: -0.5rem 0.25rem; }
+.recovery-actions a { display: flex; width: fit-content; }
+.recovery-intro { text-wrap: pretty; }
+
+.fieldwork-main {
+  max-width: calc(var(--form-width) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding: clamp(1.5rem, 8vh, 5rem) var(--gutter) 2rem;
+}
+.fieldwork-main h1 { font-size: clamp(1.75rem, 5vw, 2.75rem); }
+
+.demo-guide {
+  margin: 0.5rem 0 1rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-input);
+  background: var(--info-bg);
+}
+.demo-guide summary {
+  min-height: 44px;
+  padding-block: 0.65rem;
+  color: var(--brand);
+  font-size: 0.9rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.demo-guide summary:focus-visible { outline-offset: -3px; border-radius: 4px; }
+.demo-guide ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.demo-guide li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 0.5rem;
+  align-items: center;
+}
+.demo-guide li span { color: var(--info); font-weight: 600; }
+.demo-guide li small { margin-inline-start: 0.5rem; font-size: inherit; font-weight: 400; }
+.demo-guide code { overflow-wrap: anywhere; user-select: all; }
+.demo-guide li button {
+  grid-area: 1 / 2 / span 2;
+  min-width: 4rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-width: 1px;
+  background: var(--surface);
+  color: var(--brand);
+}
+.demo-guide li button:hover { background: var(--info-bg); }
+.demo-guide li button:focus-visible { outline-offset: -4px; }
+.demo-guide-feedback {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0;
+  font-size: 0.8125rem;
+  text-wrap: balance;
+}
+.demo-guide .demo-guide-fill {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-width: 1px;
+  background: var(--surface);
+  font-size: 0.875rem;
+}
+.demo-guide .demo-guide-fill:hover:not(:disabled) { background: var(--info-bg); }
+.demo-guide .demo-guide-fill:focus-visible { outline-offset: -4px; }
+.demo-replace-notice, .demo-fill-status { font-size: 0.875rem; text-wrap: balance; }
+.demo-replace-notice { margin: 0 0 0.5rem; }
+.demo-replace-notice:empty { margin: 0; }
+button.primary[aria-busy="true"] { opacity: 1; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fieldwork-registration .fieldwork-main { --form-width: 36rem; }
+.fieldwork-registration .fieldwork-main h1, .fieldwork-registration .field { margin-bottom: var(--registration-gap); }
+.registration-panel { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.registration-panel legend {
+  margin-block-end: calc(var(--registration-gap) - 0.25rem);
+  margin-inline-start: -0.5rem;
+  padding: 0.125rem 0.5rem;
+  font-weight: 700;
+}
+.registration-panel legend span { margin-inline-end: 0.5rem; color: var(--brand); font-size: 0.875rem; }
+.field-required { margin-inline-start: 0.3rem; font-size: 0.75rem; font-weight: 500; }
+.registration-password-visibility {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  min-height: 44px;
+  margin-bottom: var(--registration-gap);
+  cursor: pointer;
+}
+.registration-password-visibility input { margin: 0; }
+.registration-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.registration-actions button { width: auto; min-width: 0; margin-right: 0; }
+.registration-restart { font-size: 0.875rem; }
+
+@media (width <= 24rem) {
+  .registration-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; }
+  .registration-actions button { padding-inline: 0.5rem; }
+}
+
+@media (min-width: 40rem) {
+  .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; column-gap: 1rem; }
+  .profile-grid > .field:has(input[name="email"]) { grid-column: 1 / -1; }
+}
+
+@media (max-height: 38rem) {
+  .fieldwork-main { padding-block-start: 1rem; }
+  .fieldwork:not(.fieldwork-registration) .fieldwork-main h1 { margin-bottom: 1rem; }
+  .fieldwork:not(.fieldwork-registration) .fieldwork-main .field { margin-bottom: 0.75rem; }
+}
+
+@media (width < 40rem) {
+  .fieldwork-registration .fieldwork-main { padding-block-start: clamp(0.75rem, 3.5vh, 3rem); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .fieldwork {
+    --canvas: #101c37;
+    --surface: #17264b;
+    --text: #eaf1ff;
+    --line: #9aadd2;
+    --brand: #b6cbff;
+    --brand-strong: #dae5ff;
+    --info: #c9daff;
+    --info-bg: #253a69;
+    --header: #142e85;
+    color-scheme: dark;
+  }
+}

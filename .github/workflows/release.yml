@@ -1,0 +1,540 @@
+name: Release
+
+# This workflow creates the GitHub release: a prerelease, with the provider
+# JARs (one per supported Keycloak minor, which people install into the
+# Keycloak they run), the sources JARs and a SHA256SUMS file over all of them.
+# Unstyled publishes no image; keycloak/Dockerfile is for the Compose stack
+# only. The tag is created beforehand, by hand; the workflow never creates one.
+# After the release is published, the npm-publish job publishes the client
+# helper, @sofired/unstyled-keycloak-client, at the same version.
+#
+# Nothing is public until the gate passes: the unit tests, the e2e suite and
+# the payload check on every supported Keycloak minor, and a load test of every
+# built provider JAR in a vanilla Keycloak of its minor (it also builds and
+# starts that Keycloak with `start --optimized`). A red gate creates no release.
+#
+# Run it by hand as a dry run, to see all of that on a branch without
+# publishing anything (the tag is the version to build as):
+#   gh workflow run release.yml --ref <branch> -f tag=v0.2.0 -f publish=false
+# A dry run keeps the JARs and the npm tarball as workflow artifacts instead,
+# and the npm-dry-run job runs the npm publish with --dry-run. To publish,
+# run it on the tag itself, which must exist and have no release yet:
+#   gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0 -f publish=true
+# The release is created as a draft with every asset and published as the
+# last step, so it is never public half-uploaded; a failure after the draft
+# exists deletes it (the tag stays). It is always a prerelease; promoting it
+# is a manual step. A run that finds a release for the tag already there,
+# draft or not, fails and changes nothing. The tag must still point at the
+# commit the run tested.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The version to build as, e.g. v0.2.0 (the tag a release would have).
+        required: true
+        type: string
+      publish:
+        description: Create the prerelease and attach the JARs. Off builds and tests everything and publishes nothing.
+        required: true
+        type: boolean
+        default: false
+
+# Runs that publish queue per tag. A dry run gets a group of its own, so it
+# can never wait in front of, or replace, a queued release run (GitHub keeps
+# one pending run per group). The tag isn't normalised (v1.2.3 and 1.2.3 get
+# different groups); expressions can't strip the prefix.
+concurrency:
+  group: ${{ inputs.publish && format('release-{0}', inputs.tag) || format('release-dry-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Fail fast, before anything is published, on a tag the JAR name can't be
+  # derived from.
+  version:
+    # Pinned on purpose, unlike CI: a release attaches the JARs and runs only
+    # on a tag, so a runner image change should reach it after CI
+    # has proved it. Move this pin forward deliberately; nothing bumps it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      # "true" when this run creates the release: only with publish on.
+      publish: ${{ steps.tag.outputs.publish }}
+    steps:
+      - name: Check the release tag is a semver version
+        id: tag
+        env:
+          TAG: ${{ inputs.tag }}
+          PUBLISH: ${{ inputs.publish }}
+          REF: ${{ github.ref }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${TAG}" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::Release tag '${TAG}' is not a semver version (1.2.3 or v1.2.3, optionally with a -prerelease suffix); nothing was published."
+            exit 1
+          fi
+          if [ "${PUBLISH}" = true ]; then
+            # A publish must be a run on the tag itself, so it can't publish a
+            # branch's build under a version, and the tag must not have a
+            # release yet. Failing here saves the whole gate's run time;
+            # the publishing job checks again before it creates anything.
+            [ "${REF}" = "refs/tags/${TAG}" ] || { echo "::error::Publishing needs the run on the tag itself (gh workflow run release.yml --ref ${TAG} ...), not ${REF}; nothing was published."; exit 1; }
+            if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+              echo "::error::A GitHub release for ${TAG} already exists; delete it first if it should be rebuilt. Nothing was published."
+              exit 1
+            fi
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "publish=${PUBLISH}" >> "$GITHUB_OUTPUT"
+          echo "Building ${BASH_REMATCH[1]}; publish=${PUBLISH}"
+
+  # Nothing is published from a tag whose tests fail.
+  test:
+    needs: version
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # The root install covers every npm workspace; this job type-checks and
+      # tests the e2e workspace and the client package it publishes.
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Type-check the e2e workspace, including its tests
+        run: npm run typecheck --workspace @sofired/unstyled-e2e
+
+      - name: Type-check the client package, including its tests
+        run: npm run typecheck --workspace @sofired/unstyled-keycloak-client
+
+      - name: Run the e2e workspace's script tests
+        run: npm test --workspace @sofired/unstyled-e2e
+
+      - name: Run the client package's tests
+        run: npm test --workspace @sofired/unstyled-keycloak-client
+
+      # Every provider module, each against its own Keycloak release.
+      - name: Run provider unit tests for every supported Keycloak minor
+        working-directory: keycloak
+        run: ./gradlew test --console=plain
+
+  # The Keycloak releases the e2e suite runs on: every supported minor, at its
+  # provider module's release. The same derivation as keycloak-latest.yml's
+  # supported-minors job, so both follow the provider modules as minors are
+  # added and dropped.
+  versions:
+    needs: version
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      keycloak: ${{ steps.versions.outputs.keycloak }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      # Every supported minor at its provider module's release, the same list
+      # the weekly keycloak-latest.yml run uses: pull requests test only the
+      # oldest and newest, so a release is the only gate that covers the rest.
+      - name: Read every provider module's Keycloak release
+        id: versions
+        run: |
+          set -euo pipefail
+          versions=$(find keycloak/providers -maxdepth 2 -path '*/unstyled-keycloak-*/build.gradle.kts' -print0 \
+            | xargs -0 sed -n 's/.*keycloakVersion = "\(.*\)".*/"\1"/p' | sort -V | paste -sd, -)
+          test -n "${versions}"
+          echo "keycloak=[${versions}]" >> "$GITHUB_OUTPUT"
+          echo "e2e on every supported Keycloak minor: ${versions}"
+
+  # The full suite and the json-login-v1 payload check (check:payloads, run
+  # inside e2e.yml) on the commit being released.
+  e2e:
+    needs: versions
+    name: e2e
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak: ${{ fromJSON(needs.versions.outputs.keycloak) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      keycloak: ${{ matrix.keycloak }}
+
+  # Builds the provider JARs once, tests them
+  # (.github/scripts/smoke-provider-jars.sh: LICENSE and NOTICE in each JAR
+  # and sources JAR, and each JAR built into a vanilla Keycloak of its minor
+  # with kc.sh build and started with start --optimized, answering with a
+  # JSON login page and with the browser, action-token and prompt=none
+  # hand-offs), and hands exactly these files to the release job to attach.
+  jar-smoke:
+    needs: version
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # One JAR per supported Keycloak minor: unstyled-keycloak-<line>-<version>.jar.
+      - name: Build the provider JARs
+        working-directory: keycloak
+        run: ./gradlew jar sourcesJar -PreleaseVersion="${VERSION}" --console=plain
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      - name: Load-test and registration-test the provider JARs in Keycloak
+        run: .github/scripts/smoke-provider-jars.sh "${VERSION}"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+
+      # Exactly each module's JAR and sources JAR for this version, never a
+      # stale build, and every provider module must have produced both.
+      - name: Collect the JARs to attach
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir provider-jars
+          for module in keycloak/providers/unstyled-keycloak-*/; do
+            name="$(basename "${module}")"
+            for file in "${name}-${VERSION}.jar" "${name}-${VERSION}-sources.jar"; do
+              test -f "${module}build/libs/${file}" || { echo "::error::${name} built no ${file}"; exit 1; }
+              cp "${module}build/libs/${file}" provider-jars/
+            done
+          done
+          ls -l provider-jars
+
+      - name: Upload the tested JARs
+        uses: actions/upload-artifact@v7
+        with:
+          name: provider-jars
+          path: provider-jars/
+          overwrite: true
+          retention-days: 7
+
+  # Packs the client package at the release's version, checks the tarball,
+  # and hands exactly that file, with its sha256, to the npm jobs. The version
+  # is set here, in the job's checkout only; the repository's package.json
+  # keeps 0.0.0.
+  npm-package:
+    needs: version
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tarball: ${{ steps.check.outputs.tarball }}
+      sha256: ${{ steps.check.outputs.sha256 }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Set the client package's version to the release's
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: npm pkg set version="${VERSION}" --workspace @sofired/unstyled-keycloak-client
+
+      # prepack builds dist/ and copies the root LICENSE and NOTICE in.
+      - name: Pack the client package
+        run: |
+          set -euo pipefail
+          mkdir npm-package
+          npm pack --workspace @sofired/unstyled-keycloak-client --pack-destination npm-package
+
+      # One tarball, at this version, holding package.json, the README,
+      # LICENSE, NOTICE and dist/ and nothing else.
+      - name: Check the tarball
+        id: check
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tarballs=(npm-package/*.tgz)
+          [ "${#tarballs[@]}" -eq 1 ] || { echo "::error::Expected one tarball, found ${#tarballs[@]}"; exit 1; }
+          files="$(tar -tzf "${tarballs[0]}")"
+          echo "${files}"
+          unexpected="$(grep -Ev '^package/(package\.json|README\.md|LICENSE|NOTICE|dist/.+)$' <<< "${files}" || true)"
+          [ -z "${unexpected}" ] || { echo "::error::The tarball holds files it should not: ${unexpected//$'\n'/, }"; exit 1; }
+          for file in package.json README.md LICENSE NOTICE dist/index.js dist/index.d.ts; do
+            grep -qx "package/${file}" <<< "${files}" || { echo "::error::The tarball has no ${file}"; exit 1; }
+          done
+          manifest="$(tar -xzOf "${tarballs[0]}" package/package.json)"
+          [ "$(jq -r .version <<< "${manifest}")" = "${VERSION}" ] || { echo "::error::The tarball's version is not ${VERSION}"; exit 1; }
+          [ "$(jq -r '.private // false' <<< "${manifest}")" = false ] || { echo "::error::The packed package.json is private"; exit 1; }
+          echo "tarball=${tarballs[0]##*/}" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "${tarballs[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the tested tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: npm-package/
+          overwrite: true
+          # Long enough for a late environment approval, or for re-running a
+          # failed npm-publish job.
+          retention-days: 30
+
+  # The one gate: it runs only if everything it needs succeeded, and the
+  # publishing jobs need it, so a failure anywhere above publishes nothing.
+  gate:
+    needs: [version, test, e2e, jar-smoke, npm-package]
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Report the gate passed
+        run: echo "Gate passed - unit tests, e2e and payload check, JAR load and registration test, npm package check."
+
+  # Creates and publishes the release, only with publish on and only after the gate. With
+  # publish off (a dry run) the tested JARs stay workflow artifacts and
+  # nothing is created. The only job that can write to the repository.
+  release:
+    needs: [version, gate]
+    if: needs.version.outputs.publish == 'true'
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # The tag's own checkout, for its changelog.
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the tested JARs
+        uses: actions/download-artifact@v8
+        with:
+          name: provider-jars
+          path: provider-jars
+
+      - name: Write SHA256SUMS over the JARs
+        working-directory: provider-jars
+        run: |
+          set -euo pipefail
+          sha256sum -- *.jar > SHA256SUMS
+          sha256sum --check SHA256SUMS
+
+      # The write token's first use. A release for this tag, draft or not,
+      # stops the run (a version-job check sees only published releases), and
+      # so does a tag that no longer points at the commit the gate tested.
+      - name: Check the tag is the tested commit and has no release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ref="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
+          type="$(jq -r .object.type <<< "${ref}")"
+          sha="$(jq -r .object.sha <<< "${ref}")"
+          if [ "${type}" = tag ]; then
+            sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" --jq .object.sha)"
+          fi
+          if [ "${sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::Tag ${TAG} points at ${sha}, but the gate tested ${GITHUB_SHA}; the tag moved after this run started. Nothing was published."
+            exit 1
+          fi
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" | jq -r --arg tag "${TAG}" '.[] | select(.tag_name == $tag) | "\(.id) draft=\(.draft)"')"
+          if [ -n "${existing}" ]; then
+            echo "::error::A release for ${TAG} already exists (${existing//$'\n'/, }); delete it, draft or not, to publish again. Nothing was published."
+            exit 1
+          fi
+
+      # The release is a draft until every asset is attached, so a failed
+      # upload never leaves a public release without JARs. The changelog's
+      # section for this version is the notes when there is one; otherwise
+      # GitHub's generated notes.
+      - name: Create the draft release with every asset
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes_args=(-F generate_release_notes=true)
+          if [ ! -f CHANGELOG.md ]; then
+            echo "::warning::No CHANGELOG.md at ${TAG}; using generated notes."
+          else
+            .github/scripts/release-notes.sh "${VERSION}" CHANGELOG.md \
+              "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${TAG}" > release-notes.md
+            if [ -s release-notes.md ]; then
+              notes_args=(-F body=@release-notes.md)
+            else
+              echo "::warning::CHANGELOG.md has no section '## [${VERSION}]'; using generated notes. Edit the release notes after publishing, or delete the release and tag a commit whose changelog has the section."
+            fi
+          fi
+          # The draft's id is recorded as soon as it exists, so the publish and
+          # cleanup steps act on this run's draft and no other.
+          id="$(gh api --method POST "repos/${GITHUB_REPOSITORY}/releases" \
+            -f tag_name="${TAG}" -f name="${TAG}" -F draft=true -F prerelease=true \
+            "${notes_args[@]}" --jq .id)"
+          echo "release_id=${id}" >> "$GITHUB_OUTPUT"
+          for file in provider-jars/*.jar provider-jars/SHA256SUMS; do
+            echo "Uploading ${file##*/}"
+            gh api --method POST \
+              "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${id}/assets?name=${file##*/}" \
+              -H "Content-Type: application/octet-stream" --input "${file}" --silent
+          done
+
+      # The last step: nothing is public before it, and it changes only the
+      # draft flag.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_ID: ${{ steps.draft.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" -F draft=false -F prerelease=true --silent
+          echo "Published prerelease ${TAG}"
+
+      # A failed upload or publish leaves a draft behind; delete it (never a
+      # published release, and never the tag) so a re-run starts clean.
+      - name: Delete the draft after a failure
+        if: (failure() || cancelled()) && steps.draft.outputs.release_id != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_ID: ${{ steps.draft.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq .draft)"
+          if [ "${draft}" = true ]; then
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}"
+            echo "Deleted this run's draft release for ${TAG}; the tag is untouched."
+          fi
+
+  # A dry run's npm step: the same script as npm-publish, with --dry-run. It
+  # has no OIDC token and no environment, so it can't publish.
+  npm-dry-run:
+    needs: [version, npm-package, gate]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.version.outputs.publish != 'true' }}
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later;
+      # Node 24 ships npm 11. The script checks the npm version.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Download the tested tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: npm-package
+
+      - name: Publish to npm with --dry-run
+        env:
+          TARBALL: npm-package/${{ needs.npm-package.outputs.tarball }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SHA256: ${{ needs.npm-package.outputs.sha256 }}
+          PROVENANCE: "false"
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: .github/scripts/npm-publish.sh dry-run "${TARBALL}" "${VERSION}" "${SHA256}"
+
+  # Publishes the client helper, @sofired/unstyled-keycloak-client, from the
+  # tarball the npm-package job packed and checked, after the GitHub release
+  # is published. It authenticates through npm trusted publishing: npm trades
+  # this job's GitHub OIDC token for a short-lived publish token, so no npm
+  # token is stored anywhere. The trusted publisher on npmjs.com is bound to
+  # this workflow and the npm environment, which deploys only from v* tags
+  # after a reviewer approves. A failure here leaves the GitHub release as it
+  # is; re-run the failed jobs within 30 days (the tarball's retention) to
+  # publish the same tarball.
+  npm-publish:
+    needs: [version, npm-package, gate, release]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.release.result == 'success' }}
+    # Same pin as the version job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      # The OIDC token npm trades for a publish token, and later for provenance.
+      id-token: write
+    env:
+      # Provenance stays off while the repository is private: npm signs no
+      # provenance for a private repository, and its Sigstore record would be
+      # public. Set this to "true" when the repository goes public; the publish
+      # script refuses "true" on a private repository and warns on a public
+      # one while it is "false".
+      PROVENANCE: "false"
+    steps:
+      # The tag's own checkout, for the publish script.
+      - name: Check out the tag
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Trusted publishing needs npm 11.5.1 or later and Node 22.14.0 or later;
+      # Node 24 ships npm 11. The script checks the npm version.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Download the tested tarball
+        uses: actions/download-artifact@v8
+        with:
+          name: npm-package
+          path: npm-package
+
+      - name: Publish to npm
+        env:
+          TARBALL: npm-package/${{ needs.npm-package.outputs.tarball }}
+          VERSION: ${{ needs.version.outputs.version }}
+          SHA256: ${{ needs.npm-package.outputs.sha256 }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
+        run: .github/scripts/npm-publish.sh publish "${TARBALL}" "${VERSION}" "${SHA256}"

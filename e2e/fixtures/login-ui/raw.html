@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Unstyled raw contract page</title>
+  </head>
+  <body>
+    <main>
+      <h1>Sign in</h1>
+      <p id="status" data-testid="status">Loading…</p>
+      <div id="errors" data-testid="errors" role="alert"></div>
+      <form id="login-form" hidden>
+        <fieldset id="fields"></fieldset>
+        <button type="submit" data-testid="submit">Sign in</button>
+      </form>
+    </main>
+    <script type="module" src="/login/raw.js"></script>
+  </body>
+</html>

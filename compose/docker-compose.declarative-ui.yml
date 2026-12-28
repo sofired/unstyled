@@ -1,0 +1,20 @@
+# An e2e-only overlay that turns on Keycloak's admin console extension SPIs
+# (the `declarative-ui` feature, experimental and off by default), which the
+# "Unstyled" realm settings tab needs. Only
+# e2e/admin-console-tab.browser.spec.ts runs on it; the rest of the
+# suite runs with the feature off, as a deployment does by default.
+#
+#   COMPOSE_FILE=compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml:compose/docker-compose.declarative-ui.yml \
+#     docker compose up -d --build
+#   UNSTYLED_E2E_DECLARATIVE_UI=1 npx playwright test --config e2e/playwright.config.ts \
+#     --grep @declarative-ui admin-console-tab
+#
+# KC_FEATURES replaces the base list (compose/docker-compose.yml), so it repeats it
+# and adds declarative-ui; start-dev re-runs Keycloak's build for the change.
+# UNSTYLED_PAGE_FALLBACK_UNSTYLED_CONSOLE_OVERRIDE is an environment override for a realm
+# the spec creates, to see the tab report it.
+services:
+  keycloak:
+    environment:
+      KC_FEATURES: recovery-codes,update-email,declarative-ui
+      UNSTYLED_PAGE_FALLBACK_UNSTYLED_CONSOLE_OVERRIDE: none

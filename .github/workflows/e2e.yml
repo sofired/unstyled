@@ -1,0 +1,284 @@
+name: e2e
+
+# The full e2e suite and the payload check on one Keycloak release, as a
+# reusable workflow: ci.yml runs it on the oldest and newest supported minor
+# on each push to main, e2e-on-demand.yml on one or all supported minors when
+# someone starts it, keycloak-latest.yml on every supported minor each week,
+# and release.yml on every supported minor before publishing. With build-only,
+# ci.yml uses it on main to rebuild and cache the Keycloak image without the
+# suite, when a push skips e2e.
+
+on:
+  workflow_call:
+    inputs:
+      keycloak:
+        description: The Keycloak release to build the stack (and its provider module) on.
+        required: true
+        type: string
+      build-only:
+        description: Build the Keycloak image and write it to the cache, without running the suite.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: ${{ inputs.build-only && 'Build images, ' || '' }}Keycloak ${{ inputs.keycloak }}
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 30
+    env:
+      # The e2e stack: the dev stack plus the e2e-only Keycloak extensions,
+      # built on this Keycloak (overriding .env for the run).
+      COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml
+      KEYCLOAK_VERSION: ${{ inputs.keycloak }}
+      KEYCLOAK_HOST_PORT: 18080
+      EDGE_HOST_PORT: 13000
+      PUBLIC_ORIGIN: http://localhost:13000
+      # Compose names each built image <project>-<service>; the build steps
+      # below tag the images with exactly these names, so `up --no-build` finds
+      # them. Set here so the name does not depend on the checkout directory.
+      COMPOSE_PROJECT_NAME: unstyled-e2e
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        if: ${{ !inputs.build-only }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        if: ${{ !inputs.build-only }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install npm dependencies
+        if: ${{ !inputs.build-only }}
+        run: npm ci
+
+      # The fixture SPA loads the client helper's built files from its own
+      # directory, which the edge serves at /login/client/.
+      - name: Build the client helper into the fixture SPA
+        if: ${{ !inputs.build-only }}
+        run: npm run build:login-ui --workspace @sofired/unstyled-e2e
+
+      # The browser download is cached per @playwright/test version; the
+      # system packages it needs are not part of the cache, so they are
+      # installed on every run.
+      # The key names the runner image too: the browser's system packages
+      # come with the image, and a new image can need a new browser build.
+      # ImageOS is set by GitHub-hosted runners (for example ubuntu24).
+      - name: Read the Playwright version
+        if: ${{ !inputs.build-only }}
+        id: playwright
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")
+          case "${version}" in
+            "" | undefined) echo "::error::Could not read the @playwright/test version from package-lock.json"; exit 1 ;;
+          esac
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "key=playwright-${RUNNER_OS}-${RUNNER_ARCH}-${ImageOS:-unknown}-${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        if: ${{ !inputs.build-only }}
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.playwright.outputs.key }}
+
+      - name: Install Playwright browser
+        if: ${{ !inputs.build-only && steps.playwright-cache.outputs.cache-hit != 'true' }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Install the Playwright browser's system packages
+        if: ${{ !inputs.build-only && steps.playwright-cache.outputs.cache-hit == 'true' }}
+        run: npx playwright install-deps chromium
+
+      # The login-json provider is built inside the Keycloak image
+      # (keycloak/Dockerfile), for this Keycloak; only the e2e-only fixtures
+      # JAR, which the e2e overlay mounts over that image, is built here.
+      - name: Build the e2e fixtures JAR
+        if: ${{ !inputs.build-only }}
+        working-directory: keycloak
+        run: ./gradlew :providers:e2e-fixtures:jar -PkeycloakVersion="${KEYCLOAK_VERSION}" --console=plain
+
+      # The Keycloak image is built here, not by `docker compose up --build`,
+      # so its layers cache across runs in the GitHub Actions cache (a Gradle
+      # build for this Keycloak, then kc.sh build). It is tagged as Compose
+      # names it, and `docker compose up --no-build` below uses it as it is.
+      # The edge is a stock nginx image and needs no build. The cache is
+      # scoped per Keycloak version, so the matrix entries do not evict each
+      # other. Only runs on main write it (ci.yml's e2e run after each merge,
+      # or its warm-cache job when e2e is skipped, and the weekly run): other
+      # runs can read only the default branch's cache, so what a merge group,
+      # a release tag or a pull request wrote would never be read back and
+      # would only evict main's entries. ignore-error keeps a cache that
+      # cannot be written from failing the build. Local developers
+      # still use `docker compose up --build`; this step only adds a cache.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the Keycloak image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./keycloak
+          build-args: KEYCLOAK_VERSION=${{ inputs.keycloak }}
+          load: true
+          tags: ${{ env.COMPOSE_PROJECT_NAME }}-keycloak
+          cache-from: type=gha,scope=keycloak-${{ inputs.keycloak }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,mode=max,ignore-error=true,scope=keycloak-{0}', inputs.keycloak) || '' }}
+
+      - name: Start local stack
+        if: ${{ !inputs.build-only }}
+        run: docker compose up -d --no-build
+
+      - name: Run end-to-end tests
+        if: ${{ !inputs.build-only }}
+        env:
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+          # Record every contract payload for the full-schema check below.
+          UNSTYLED_PAYLOAD_DIR: ${{ github.workspace }}/e2e/test-results/payloads
+        run: npx playwright test --config e2e/playwright.config.ts --trace retain-on-failure
+
+      - name: Validate recorded payloads against the json-login-v1 contract
+        if: ${{ !inputs.build-only }}
+        run: npm run check:payloads --workspace @sofired/unstyled-e2e -- "${{ github.workspace }}/e2e/test-results/payloads"
+
+      # The admin console tab needs Keycloak's experimental
+      # declarative-ui feature, which the suite above runs without, as a
+      # deployment does by default; there the spec checked that no tab is
+      # registered. Recreate Keycloak with the feature on
+      # (compose/docker-compose.declarative-ui.yml) and run only that spec's tab tests
+      # (@declarative-ui). UNSTYLED_E2E_DECLARATIVE_UI tells it the feature is meant
+      # to be on, so a tab that is not registered fails the step instead of
+      # skipping its tests. The images are already built, and the overlay
+      # changes only Keycloak's environment, so Compose recreates just that
+      # container.
+      - name: Run the admin console tab spec with declarative-ui on
+        if: ${{ !inputs.build-only }}
+        env:
+          COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml:compose/docker-compose.declarative-ui.yml
+          UNSTYLED_E2E_DECLARATIVE_UI: "1"
+          # Its own directory: the first run's payloads are already checked, and
+          # this run starts by clearing the directory it records into.
+          UNSTYLED_PAYLOAD_DIR: ${{ github.workspace }}/e2e/test-results/payloads-declarative-ui
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+        run: |
+          docker compose up -d --no-build --wait
+          npx playwright test --config e2e/playwright.config.ts --trace retain-on-failure --grep @declarative-ui admin-console-tab
+
+      # The same check on what that run recorded. It exercises a few pages, not
+      # all of them, so page coverage is skipped; a payload that fails the
+      # schema, or a response body the run could not record, still fails.
+      - name: Validate the payloads recorded with declarative-ui on
+        if: ${{ !inputs.build-only }}
+        run: npm run check:payloads --workspace @sofired/unstyled-e2e -- "${{ github.workspace }}/e2e/test-results/payloads-declarative-ui" --skip-alias-coverage
+
+      # Keycloak's own endpoints must pass through the filters untouched:
+      # e2e/passthrough.spec.ts sends the same request to this Keycloak and to a
+      # stock one (no Unstyled) on the same database, and compares the answers.
+      # The overlay adds the stock Keycloak (a pulled image, nothing to build);
+      # UNSTYLED_E2E_STOCK makes the spec fail, not skip, if it is missing.
+      # Cost: the stock Keycloak and the recreated one boot again, about 2-3 minutes per matrix entry.
+      - name: Run the pass-through spec against a stock Keycloak
+        if: ${{ !inputs.build-only }}
+        env:
+          COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml:compose/docker-compose.stock-keycloak.yml
+          KEYCLOAK_STOCK_HOST_PORT: 18081
+          KEYCLOAK_STOCK_URL: http://localhost:18081
+          UNSTYLED_E2E_STOCK: "1"
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+        run: |
+          docker compose up -d --no-build --wait
+          npx playwright test --config e2e/playwright.config.ts --trace retain-on-failure passthrough
+
+      # The later steps do not list the overlay, so the stock Keycloak would be
+      # left running on the shared database, an orphan. Remove it, whether the
+      # spec passed or not.
+      - name: Remove the stock Keycloak
+        if: ${{ always() && !inputs.build-only }}
+        env:
+          COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.e2e.yml:compose/docker-compose.stock-keycloak.yml
+        run: docker compose rm --stop --force keycloak-stock
+
+      # The React example (examples/react-login) in place of the fixture SPA:
+      # compose/docker-compose.react-login.yml replaces the edge with an image
+      # that holds the example's build, built here from its Dockerfile. Only
+      # its spec runs (@react-login); UNSTYLED_E2E_REACT_LOGIN tells the spec
+      # the stack serves the example, so a run where the overlay did not take
+      # effect fails the global setup, and the node check after the run fails
+      # the step if any test skipped. Compose also recreates Keycloak so it
+      # can import the dedicated Fieldwork demo realm.
+      - name: Run the React example's sign-in spec
+        if: ${{ !inputs.build-only }}
+        env:
+          COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.react-login.yml:compose/docker-compose.e2e.yml
+          UNSTYLED_E2E_REACT_LOGIN: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/react-login.json
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+        run: |
+          # Only the edge is built; Keycloak's image is the one built above.
+          docker compose build edge
+          docker compose up -d --no-build --wait
+          npx playwright test --config e2e/playwright.config.ts --trace retain-on-failure --reporter=list,json,html --grep @react-login react-login
+          # The spec skips without UNSTYLED_E2E_REACT_LOGIN, and a skip passes. Fail the step if any test skipped,
+          # or if fewer than the spec's ten tests ran (change the 10 when the spec's test count changes).
+          node -e 'const s = JSON.parse(require("fs").readFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, "utf8")).stats; console.log(s); if (s.skipped > 0 || s.expected < 10) { console.error("::error::a react-login test skipped, or fewer than the ten react-login tests ran"); process.exit(1); }'
+
+      # The filters must also be active on Keycloak as a deployment starts it,
+      # `start --optimized` on the image's own build (compose/docker-compose.optimized.yml),
+      # not only under start-dev. Without the e2e overlay (its fixtures JAR is
+      # added after the build, which --optimized refuses), Compose recreates
+      # Keycloak and the edge; the guarantees spec needs nothing else.
+      - name: Run the guarantees spec on start --optimized
+        if: ${{ !inputs.build-only }}
+        env:
+          COMPOSE_FILE: compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.optimized.yml
+          BASE_URL: http://localhost:13000
+          KEYCLOAK_URL: http://localhost:18080
+          KEYCLOAK_DISCOVERY_URL: http://localhost:18080/realms/test-realm/.well-known/openid-configuration
+        run: |
+          docker compose up -d --no-build --wait
+          # The overlay changes the Keycloak service, so Compose recreates it; check it did start optimized.
+          docker compose logs keycloak > "${RUNNER_TEMP}/keycloak-optimized.log"
+          grep -q "Profile prod activated" "${RUNNER_TEMP}/keycloak-optimized.log" \
+            || { echo "::error::Keycloak did not start with start --optimized"; exit 1; }
+          npx playwright test --config e2e/playwright.config.ts --trace retain-on-failure guarantees
+
+      # The HTML report and the traces of failed tests.
+      - name: Upload the Playwright report and traces on failure
+        if: ${{ failure() && !inputs.build-only }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-keycloak-${{ inputs.keycloak }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+
+      - name: Show compose logs on failure
+        if: ${{ failure() && !inputs.build-only }}
+        run: docker compose logs --no-color
+
+      - name: Stop local stack
+        if: ${{ always() && !inputs.build-only }}
+        run: docker compose down -v --remove-orphans

@@ -1,0 +1,39 @@
+{
+  "name": "@sofired/unstyled-keycloak-contract",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The json-login-v1 contract between the Unstyled Keycloak login provider and its login clients: the JSON Schema, the list of SPA-rendered pages and the TypeScript types generated from the schema.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/json-login-v1.ts"
+    },
+    "./schema/*": "./schema/*",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "generate:types": "node scripts/json-login-types.mjs",
+    "check:types": "node scripts/json-login-types.mjs --check"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sofired/unstyled.git",
+    "directory": "packages/contract"
+  },
+  "author": {
+    "name": "Scott Escue",
+    "url": "https://sofired.io"
+  },
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

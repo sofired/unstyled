@@ -1,0 +1,120 @@
+{
+  "realm": "x509-realm",
+  "enabled": true,
+  "loginTheme": "unstyled",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "browserFlow": "x509-browser",
+  "authenticationFlows": [
+    {
+      "id": "6c1d5b4f-65b1-4f3f-8b22-000000000001",
+      "alias": "x509-browser",
+      "description": "e2e: a client certificate first (the X.509 authenticator), the password form when there is none or it is ignored",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "flowAlias": "x509-browser-forms",
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "6c1d5b4f-65b1-4f3f-8b22-000000000002",
+      "alias": "x509-browser-forms",
+      "description": "e2e: X.509, then the password form",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-x509-client-username-form",
+          "authenticatorConfig": "x509-test-config",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "flowAlias": "x509-browser-password",
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "id": "6c1d5b4f-65b1-4f3f-8b22-000000000003",
+      "alias": "x509-browser-password",
+      "description": "e2e: the password form, the fallback when the certificate is absent or ignored",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "id": "6c1d5b4f-65b1-4f3f-8b22-0000000000a1",
+      "alias": "x509-test-config",
+      "config": {
+        "x509-cert-auth.mapping-source-selection": "Subject's Common Name",
+        "x509-cert-auth.mapper-selection": "Username or Email",
+        "x509-cert-auth.revalidate-certificate-enabled": "true",
+        "x509-cert-auth.timestamp-validation-enabled": "true",
+        "x509-cert-auth.crl-checking-enabled": "false",
+        "x509-cert-auth.ocsp-checking-enabled": "false"
+      }
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "reference-spa",
+      "name": "Fixture SPA",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "test-client-secret",
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/auth/callback",
+        "http://localhost:13000/auth/callback"
+      ],
+      "webOrigins": ["+"],
+      "defaultClientScopes": ["openid", "profile", "email", "roles"]
+    }
+  ],
+  "users": [
+    {
+      "username": "x509user",
+      "email": "x509user@example.com",
+      "firstName": "Certificate",
+      "lastName": "User",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "x509-password", "temporary": false }]
+    }
+  ]
+}

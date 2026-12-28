@@ -1,0 +1,22 @@
+# Development only; never copy this to a shared host or production.
+#
+# Your own login SPA's dev server in place of the fixture: the edge sends
+# /login/ to a dev server published on the Docker host at port 5173, and the
+# rest to Keycloak, so the SPA and Keycloak share one origin. Start it with
+#
+#   COMPOSE_FILE=compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.dev-spa.yml docker compose up -d --build --wait
+#
+# packages/client/README.md ("Run it locally") walks through it.
+services:
+  keycloak:
+    environment:
+      # The dev server serves the SPA under /login/, its base path.
+      UNSTYLED_LOGIN_UI_URL: /login/
+  edge:
+    volumes:
+      - ../e2e/edge/nginx-dev-spa.conf:/etc/nginx/nginx.conf:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # /login/ needs the dev server, so health is Keycloak's answer through the edge.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/realms/test-realm/.well-known/openid-configuration"]

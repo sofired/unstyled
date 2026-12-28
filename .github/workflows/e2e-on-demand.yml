@@ -1,0 +1,132 @@
+name: e2e on demand
+
+# Runs the full e2e suite on one supported Keycloak minor, or on all of them,
+# from any branch, before a pull request merges. Pull requests do not run e2e
+# (ci.yml runs it after each merge to main, on the oldest and newest minor), so
+# this is how an author checks a provider or filter change on the minor in
+# between, or on any minor, ahead of the merge.
+#
+#   gh workflow run e2e-on-demand.yml --ref <branch> -f keycloak=26.7
+#
+# It calls the same reusable e2e.yml as ci.yml, keycloak-latest.yml and
+# release.yml: the suite, the payload check, the admin console tab spec with
+# declarative-ui on, the pass-through spec against a stock Keycloak, and the
+# guarantees spec on `start --optimized`. The result
+# is posted as a commit status on the branch's tip, so it shows on the pull
+# request. The status is not a required check and does not gate the merge.
+
+on:
+  workflow_dispatch:
+    inputs:
+      keycloak:
+        description: The supported Keycloak minor to run on, or all of them.
+        required: true
+        type: choice
+        # One entry per provider module (keycloak/providers/unstyled-keycloak-<minor>),
+        # plus "all". A choice list is static, so adding or dropping a module
+        # means editing this list; the script tests fail when the two differ.
+        options:
+          - "26.6"
+          - "26.7"
+          - "26.8"
+          - all
+
+permissions:
+  contents: read
+
+jobs:
+  # The Keycloak release of each chosen module, read the same way as the
+  # `versions` jobs of ci.yml and release.yml. The input is checked here, not
+  # trusted: its value reaches Gradle and Docker build arguments.
+  versions:
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    outputs:
+      keycloak: ${{ steps.versions.outputs.keycloak }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Read the Keycloak release of the chosen minor
+        id: versions
+        env:
+          MINOR: ${{ inputs.keycloak }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${MINOR}" =~ ^([0-9]+\.[0-9]+|all)$ ]]; then
+            echo "::error::Not a Keycloak minor or 'all': ${MINOR}"
+            exit 1
+          fi
+          all=$(find keycloak/providers -maxdepth 2 -path '*/unstyled-keycloak-*/build.gradle.kts' -print0 \
+            | xargs -0 sed -n 's/.*keycloakVersion = "\(.*\)".*/\1/p' | sort -V)
+          test -n "${all}"
+          if [ "${MINOR}" = all ]; then
+            chosen="${all}"
+          else
+            chosen=$(grep -E "^${MINOR//./\\.}\.[0-9]+$" <<< "${all}" || true)
+          fi
+          if [ -z "${chosen}" ]; then
+            echo "::error::No provider module builds on Keycloak ${MINOR}. The modules are: $(paste -sd' ' - <<< "${all}")"
+            exit 1
+          fi
+          json=$(while read -r version; do printf '"%s"\n' "${version}"; done <<< "${chosen}" | paste -sd, -)
+          echo "keycloak=[${json}]" >> "$GITHUB_OUTPUT"
+          echo "e2e on Keycloak ${json}"
+
+  # Shows on the pull request while the run is going.
+  pending:
+    needs: versions
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Mark the branch tip as running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINOR: ${{ inputs.keycloak }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
+            -f state=pending -f context="e2e on demand (${MINOR})" \
+            -f description="Running the e2e suite on Keycloak ${MINOR}" -f target_url="${RUN_URL}" > /dev/null
+
+  e2e:
+    needs: versions
+    name: e2e
+    strategy:
+      fail-fast: false
+      matrix:
+        keycloak: ${{ fromJSON(needs.versions.outputs.keycloak) }}
+    uses: ./.github/workflows/e2e.yml
+    with:
+      keycloak: ${{ matrix.keycloak }}
+
+  # Posts the result on the branch tip, even when a job failed or the run was
+  # cancelled. The status is informational: the main ruleset does not require it.
+  report:
+    needs: [versions, pending, e2e]
+    if: ${{ always() }}
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Post the result on the branch tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINOR: ${{ inputs.keycloak }}
+          VERSIONS: ${{ needs.versions.result }}
+          E2E: ${{ needs.e2e.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          case "${VERSIONS}/${E2E}" in
+            success/success) state=success; text="passed" ;;
+            */cancelled | cancelled/*) state=error; text="was cancelled" ;;
+            *) state=failure; text="failed" ;;
+          esac
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
+            -f state="${state}" -f context="e2e on demand (${MINOR})" \
+            -f description="The e2e suite on Keycloak ${MINOR} ${text}" -f target_url="${RUN_URL}" > /dev/null

@@ -1,0 +1,36 @@
+{
+  "name": "@sofired/unstyled-react-login-example",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A small React and Vite login page built on @sofired/unstyled-keycloak-client, for Keycloak with the Unstyled provider.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "pretypecheck": "npm run build --workspace @sofired/unstyled-keycloak-client",
+    "typecheck": "tsc -p tsconfig.json",
+    "prebuild": "npm run build --workspace @sofired/unstyled-keycloak-client",
+    "build": "vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sofired/unstyled.git",
+    "directory": "examples/react-login"
+  },
+  "author": {
+    "name": "Scott Escue",
+    "url": "https://sofired.io"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@sofired/unstyled-keycloak-client": "*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

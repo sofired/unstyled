@@ -1,0 +1,74 @@
+name: Notify by issue
+
+# Opens an issue for a failing scheduled workflow, or comments on the one that
+# is already open, as a reusable workflow. The issue is keyed by its label and
+# its exact title (e2e/scripts/notify-issue.mjs), so a failure that lasts
+# for weeks stays one issue. Nothing closes it: whoever fixes the cause does.
+#
+# The caller's job grants the permission this one needs:
+#
+#   notify:
+#     needs: [...]
+#     if: ${{ failure() }}
+#     permissions:
+#       contents: read
+#       issues: write
+#     uses: ./.github/workflows/notify-issue.yml
+#     with:
+#       title: ...
+#       label: ...
+#       body: ...
+#
+# keycloak-latest.yml and keycloak-patches.yml are the callers today.
+
+on:
+  workflow_call:
+    inputs:
+      title:
+        description: The issue's title. With the label, it names the alert, so keep it the same on every run.
+        required: true
+        type: string
+      label:
+        description: The label that marks the alert's issues. It is created when the repository lacks it.
+        required: true
+        type: string
+      body:
+        description: The text of the new issue, or of the comment on the open one. Markdown.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Open or update the issue
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The inputs reach the script through the environment and a file, never
+      # through the command line text.
+      - name: Open the issue, or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE_TITLE: ${{ inputs.title }}
+          ISSUE_LABEL: ${{ inputs.label }}
+          ISSUE_BODY: ${{ inputs.body }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "${ISSUE_BODY}" > "${RUNNER_TEMP}/issue-body.md"
+          node e2e/scripts/notify-issue.mjs "${ISSUE_TITLE}" "${ISSUE_LABEL}" "${RUNNER_TEMP}/issue-body.md"

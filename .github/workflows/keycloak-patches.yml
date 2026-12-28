@@ -1,0 +1,96 @@
+name: Keycloak patches
+
+# Weekly: is each supported Keycloak minor's provider module pinned to that
+# minor's latest patch? The pins are the `keycloakVersion` of every
+# keycloak/providers/unstyled-keycloak-*/build.gradle.kts; the release list is
+# Maven Central's for org.keycloak:keycloak-services. Dependabot ignores
+# `org.keycloak:*`, and keycloak-latest.yml follows only the newest release, so
+# a patch of an older supported minor would otherwise go unnoticed.
+#
+# When a pin is behind, it opens one issue labelled `keycloak-patch`, or
+# comments on the open one (notify-issue.yml), naming each minor, its pinned
+# patch and the new patch. Runs on main notify; a manual run on another branch
+# only logs the per-minor lines unless it is started with notify-from-branch.
+# When the check itself fails on main, a second issue with its own title says
+# so. It changes no files, builds nothing and gates nothing: it has no
+# pull_request trigger. The comparison and the issue text live in
+# e2e/scripts/check-keycloak-patches.mjs.
+
+on:
+  schedule:
+    # Mondays, 04:43 UTC.
+    - cron: "43 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      notify-from-branch:
+        description: Open or comment on the alert issue from a branch other than main (for testing the check).
+        type: boolean
+        default: false
+
+concurrency:
+  group: keycloak-patches
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Compare each pin with its minor's latest patch
+    runs-on: avrea-ubuntu-latest-2-vcpu
+    timeout-minutes: 5
+    outputs:
+      behind: ${{ steps.compare.outputs.behind }}
+      title: ${{ steps.compare.outputs.title }}
+      body: ${{ steps.compare.outputs.body }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Fetch Keycloak's release list
+        run: >-
+          curl -fsS --retry 4 --retry-delay 3 --max-time 30
+          -o "${RUNNER_TEMP}/keycloak-services.xml"
+          https://repo1.maven.org/maven2/org/keycloak/keycloak-services/maven-metadata.xml
+
+      - name: Compare the pins with the release list
+        id: compare
+        run: |
+          set -euo pipefail
+          node e2e/scripts/check-keycloak-patches.mjs "${RUNNER_TEMP}/keycloak-services.xml" | tee -a "$GITHUB_OUTPUT"
+
+  # A pin is behind. notify-issue.mjs keys the issue by label and exact title,
+  # so this issue and the failure issue below stay separate.
+  notify:
+    needs: check
+    if: ${{ needs.check.outputs.behind == 'true' && (github.ref == 'refs/heads/main' || inputs.notify-from-branch) }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/notify-issue.yml
+    with:
+      title: ${{ needs.check.outputs.title }}
+      label: keycloak-patch
+      body: ${{ needs.check.outputs.body }}
+
+  # The check itself failed on main: the release list could not be fetched, or
+  # a pin or the list did not make sense.
+  notify-failure:
+    needs: check
+    if: ${{ failure() && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/notify-issue.yml
+    with:
+      title: The weekly Keycloak patch check is failing
+      label: keycloak-patch
+      body: |
+        The weekly Keycloak patch check failed: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

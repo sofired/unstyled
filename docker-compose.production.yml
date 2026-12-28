@@ -1,0 +1,96 @@
+# A production-shaped Unstyled deployment, as an example to adapt.
+# It is not the development stack (compose/docker-compose.yml): Keycloak runs
+# optimized with a fixed public hostname, nothing has a default password, no
+# test realm or fixture is mounted, and only Keycloak is published, on
+# loopback. It is Keycloak and PostgreSQL only: the edge in front is
+# yours.
+#
+#   cp production.env.example production.env    # then fill it in
+#   docker compose -f docker-compose.production.yml -p unstyled-production \
+#     --env-file .env --env-file production.env up -d --build
+#
+# .env supplies KEYCLOAK_VERSION; production.env the deployment's settings.
+#
+# The shape it assumes: a TLS-terminating load balancer or reverse proxy on
+# this host forwards https://<your host> to 127.0.0.1:${UNSTYLED_KEYCLOAK_PORT}.
+# Traffic to a published port reaches Keycloak from the network gateway, so the
+# gateway is the one trusted hop (KC_PROXY_TRUSTED_ADDRESSES) and the port is
+# bound to loopback: nothing else can connect through that trusted address. If
+# your load balancer runs elsewhere, bind the port to the interface it uses and
+# set UNSTYLED_TRUSTED_PROXIES to its exact addresses instead.
+#
+# What the edge forwards, blocks and limits is the deployer's and Keycloak's
+# to set; see Keycloak's reverse proxy guide. Keycloak's management port (9000,
+# health and metrics) is not published.
+
+networks:
+  internal:
+    ipam:
+      config:
+        - subnet: ${UNSTYLED_INTERNAL_SUBNET:-172.31.251.0/24}
+          gateway: ${UNSTYLED_INTERNAL_GATEWAY:-172.31.251.1}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${UNSTYLED_DB_PASSWORD:?set UNSTYLED_DB_PASSWORD in production.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  keycloak:
+    # The provider and unstyled theme baked in, with kc.sh build already run
+    # (keycloak/Dockerfile), so it starts with --optimized. A provider JAR
+    # added to this image later makes --optimized refuse to start: rebuild it.
+    build:
+      context: ./keycloak
+      args:
+        KEYCLOAK_VERSION: ${KEYCLOAK_VERSION:?KEYCLOAK_VERSION is set in .env}
+    command: start --optimized
+    environment:
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${UNSTYLED_DB_PASSWORD:?set UNSTYLED_DB_PASSWORD in production.env}
+      # A fixed public hostname, never KC_HOSTNAME_STRICT=false.
+      KC_HOSTNAME: ${UNSTYLED_PUBLIC_ORIGIN:?set UNSTYLED_PUBLIC_ORIGIN in production.env}
+      # TLS ends at your load balancer, which reaches Keycloak over plain HTTP
+      # on the loopback port below.
+      KC_HTTP_ENABLED: "true"
+      # Forwarded headers are trusted from the load balancer's exact address
+      # only: here the gateway, since the published port is bound to loopback.
+      KC_PROXY_HEADERS: xforwarded
+      KC_PROXY_TRUSTED_ADDRESSES: ${UNSTYLED_TRUSTED_PROXIES:-${UNSTYLED_INTERNAL_GATEWAY:-172.31.251.1}}
+      # Used once, to create the first admin account. Change or remove that
+      # account's password after the first start.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${UNSTYLED_BOOTSTRAP_ADMIN_USERNAME:?set UNSTYLED_BOOTSTRAP_ADMIN_USERNAME in production.env}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${UNSTYLED_BOOTSTRAP_ADMIN_PASSWORD:?set UNSTYLED_BOOTSTRAP_ADMIN_PASSWORD in production.env}
+      # Where the provider hands a browser's login page: a path on Keycloak's
+      # own origin, such as /login. Blank is unset.
+      UNSTYLED_LOGIN_UI_URL: ${UNSTYLED_LOGIN_UI_URL:-}
+    ports:
+      - "127.0.0.1:${UNSTYLED_KEYCLOAK_PORT:-8080}:8080"
+    networks:
+      - internal
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  pgdata:

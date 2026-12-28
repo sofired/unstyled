@@ -1,0 +1,18 @@
+# A dev stack, not a deployment example: it keeps the base file's admin/admin
+# and the dev override's published port. Deployers use
+# docker-compose.production.yml.
+#
+# An e2e-only overlay that starts Keycloak the way a deployment does, with
+# `start --optimized` on the image's own build (keycloak/Dockerfile), so the
+# provider's filters are checked on a build-time registration, not start-dev's
+# build at startup. It is the base stack plus the dev override, with no e2e
+# overlay: that one mounts the fixtures JAR over the build, and --optimized
+# refuses a provider JAR added after the build. Only e2e/guarantees.spec.ts
+# runs on it (the five guarantees, which need nothing the e2e overlay adds).
+#
+#   COMPOSE_FILE=compose/docker-compose.yml:compose/docker-compose.override.yml:compose/docker-compose.optimized.yml \
+#     docker compose up -d --build --wait
+#   npx playwright test --config e2e/playwright.config.ts guarantees
+services:
+  keycloak:
+    command: start --optimized --import-realm
