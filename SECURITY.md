@@ -4,7 +4,7 @@ Unstyled runs inside Keycloak, so a flaw in it is a flaw in the identity
 provider. I take reports seriously.
 
 **In scope:** the login provider, the two filters in the provider JAR, the
-`json-login-v1` contract and the
+[client helper](packages/client/README.md), the `json-login-v1` contract and the
 [six guarantees](docs/architecture/threat-model.md) Unstyled makes about them.
 
 **Out of scope:** Keycloak itself, which belongs with the Keycloak project
@@ -16,17 +16,20 @@ to hear about it if the contract made it easy to get wrong.
 
 ## Reporting a vulnerability
 
-There is no private reporting channel yet. This repository is private, and
-GitHub's private vulnerability reporting is offered only on public
-repositories. Once the repository is public, private vulnerability reporting
-through GitHub's Security tab will be the way to report.
+Report it privately on GitHub: open the repository's **Security** tab and choose
+**Report a vulnerability**, or go straight to the
+[report form](https://github.com/sofired/unstyled/security/advisories/new). The
+report stays private unless I publish an advisory for it.
 
-Until then, don't put a vulnerability's details anywhere public: not in a
-public repository, a public fork, a gist or a public discussion. Issues here
-are visible only to collaborators, but they are still not a private channel.
-If you are a collaborator and you find a vulnerability, don't open an issue or
-pull request with the details. Tell me directly, and keep the details out of
-issue titles, comments and commit messages until it is fixed.
+Please reproduce the problem before you report it, and include:
+
+- your Unstyled version (or commit) and your Keycloak version;
+- the steps to reproduce it, and what an attacker gains;
+- any logs or payloads that help, with tokens, cookies and personal data
+  removed.
+
+Please keep the details out of anything public, including issues, pull requests
+and public forks, until a fix is released.
 
 ## Supported versions
 
