@@ -2,6 +2,11 @@
 
 What runs on a pull request, on `main` and every week.
 
+Every action a workflow takes from another repository is pinned to a full commit
+SHA, with its version in a comment after it, so nobody can move a tag to change
+what runs. Pin a new action the same way; Dependabot updates the SHA and the
+comment together.
+
 ## Pull request checks
 
 [`ci.yml`](../../.github/workflows/ci.yml) runs on every pull request, against
