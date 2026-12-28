@@ -27,7 +27,7 @@ permissions:
 jobs:
   e2e:
     name: ${{ inputs.build-only && 'Build images, ' || '' }}Keycloak ${{ inputs.keycloak }}
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       # The e2e stack: the dev stack plus the e2e-only Keycloak extensions,

@@ -27,7 +27,7 @@ jobs:
   # Unit tests run once: the e2e workspace's scripts, and every provider
   # module, each compiled and tested against its own Keycloak minor.
   unit:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -174,7 +174,7 @@ jobs:
   # is the oldest provider module's release, so the matrix follows the modules
   # as minors are added and dropped, with no versions repeated here.
   versions:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       keycloak: ${{ steps.versions.outputs.keycloak }}
@@ -207,7 +207,7 @@ jobs:
   # jobs (.github/scripts/ci-*). A file renamed onto the skip list also counts
   # under its old path (--no-renames), so it still runs e2e.
   changes:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       e2e: ${{ steps.diff.outputs.e2e }}
@@ -254,7 +254,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.smoke == 'true'
     name: smoke
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -301,7 +301,7 @@ jobs:
   # event, so the e2e skip list can leave both files out.
   production-compose:
     name: production-compose
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check out repository
@@ -338,7 +338,7 @@ jobs:
     name: CI result
     needs: [unit, versions, changes, e2e, smoke, production-compose]
     if: always()
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Check out repository
