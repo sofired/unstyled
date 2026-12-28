@@ -86,7 +86,7 @@ jobs:
             # the publishing job checks again before it creates anything.
             [ "${REF}" = "refs/tags/${TAG}" ] || { echo "::error::Publishing needs the run on the tag itself (gh workflow run release.yml --ref ${TAG} ...), not ${REF}; nothing was published."; exit 1; }
             if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-              echo "::error::A GitHub release for ${TAG} already exists, and a published release can't be replaced; release a new version. Nothing was published."
+              echo "::error::A GitHub release for ${TAG} already exists. Delete it if it is a draft; a published release can't be replaced, so release a new version. Nothing was published."
               exit 1
             fi
           fi
