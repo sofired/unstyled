@@ -41,9 +41,11 @@ To publish a release:
    YYYY-MM-DD` (the version without the `v`), with its link at the bottom.
    The release notes are that section.
 2. Tag that merge commit with the version and a leading `v`, such as `v0.2.0`,
-   and push the tag; the run rejects a tag without the `v`. The commit must
-   contain `release.yml`, because the run uses the workflow file as it is at the
-   tag.
+   and push the tag; the run rejects a tag without the `v`. For an alpha, beta
+   or release candidate, add a suffix: `v0.2.0-alpha.1`, `v0.2.0-beta.1` or
+   `v0.2.0-rc.1`. Keep the dot before the number: without it, `beta10` counts as
+   older than `beta2`. The commit must contain `release.yml`, because the run
+   uses the workflow file as it is at the tag.
 3. Run the workflow on the tag itself, with `publish=true`:
 
        gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0 -f publish=true
@@ -64,15 +66,16 @@ environment, so it waits for your approval. It publishes the tarball the gate
 checked, not a rebuild: `npm-package` packs it with the version set from the
 tag, checks it holds only `dist/`, the README, LICENSE, NOTICE and
 `package.json`, and records its sha256, which the publish checks again. A
-version with a prerelease suffix, such as `0.2.0-rc.1`, goes out under the
-`next` dist-tag; any other under `latest`. The job authenticates through
-[npm trusted publishing](https://docs.npmjs.com/trusted-publishers): npm trades
-the job's GitHub OIDC token for a short-lived publish token, so no npm token is
-stored anywhere. Both npm jobs publish through
-`.github/scripts/npm-publish.sh`, so the dry run runs the release's checks. If
-the publish fails, the GitHub release stays published; re-run the failed jobs
-within 30 days, while the tarball artifact is kept, to publish the same
-tarball.
+version with a prerelease suffix, such as `0.2.0-beta.1`, goes out under the
+`next` dist-tag; any other under `latest`. Alphas, betas and release candidates
+share `next`, so it points at whichever was published last. The job
+authenticates through [npm trusted
+publishing](https://docs.npmjs.com/trusted-publishers): npm trades the job's
+GitHub OIDC token for a short-lived publish token, so no npm token is stored
+anywhere. Both npm jobs publish through `.github/scripts/npm-publish.sh`, so the
+dry run runs the release's checks. If the publish fails, the GitHub release
+stays published; re-run the failed jobs within 30 days, while the tarball
+artifact is kept, to publish the same tarball.
 
 Provenance is off while the repository is private, since npm signs no
 provenance for a private repository. When the repository goes public, set
