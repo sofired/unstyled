@@ -70,7 +70,8 @@ ruleset requires `unit`, `versions` and `CI result`:
 
 LICENSE and NOTICE ship under `META-INF/` in every provider JAR. The `unit`
 job fails if a provider JAR or sources JAR lacks either file, and the
-[release gate](publishing.md#the-release-workflow) checks them again.
+[release gate](publishing.md#the-release-workflow) checks them again. They also
+ship in the client helper's npm package, whose tests check that both are there.
 
 ## Weekly workflows
 

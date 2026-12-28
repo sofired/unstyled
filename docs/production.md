@@ -72,10 +72,12 @@ the [integrator guide](integrator-guide.md#the-login-spa-security-contract).
 
 ## Installing a release
 
-A release publishes the provider JARs, one per supported Keycloak minor, with
-their sources JARs and a `SHA256SUMS` file. Unstyled doesn't distribute
-Keycloak: you run your own, with the JAR installed. A GitHub release is created
-only after its release gate passes.
+A release has the provider JARs, one per supported Keycloak minor, with their
+sources JARs and a `SHA256SUMS` file. These steps install the JAR in your own
+Keycloak; Unstyled doesn't distribute one. A GitHub release is created only after
+its release gate passes. The
+[client helper](../packages/client/README.md#install) for your login SPA is
+published to npm at the same version.
 
 1. **Get the JAR for your Keycloak's minor.** Download it from a release's
    assets: `unstyled-keycloak-<minor>-<version>.jar`, for example

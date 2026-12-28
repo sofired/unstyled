@@ -30,7 +30,7 @@ export interface LoginClientOptions {
   beforeNavigateTimeout?: number;
 }
 
-/** The codes an `error` state carries. The list is fixed. */
+/** The codes an `error` state carries. A release may add codes: for one you don't know, show the `message`. */
 export type ErrorCode =
   | "no-login"
   | "blocked-url"

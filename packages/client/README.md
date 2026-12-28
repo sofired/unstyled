@@ -9,8 +9,8 @@ the markup and styles. The client holds the protocol and the security rules.
 - One small dependency-free package, with the contract's types built in.
 - Works with any framework: a React external store, a Svelte store, a Vue ref,
   or plain DOM.
-- Errors come as a fixed set of codes, each with a ready-to-show message, and a
-  hook for your error reporting that never sees a URL, a field or a password.
+- Every error has a code and a message, and there is a hook for your error
+  reporting that never sees a URL, a field or a password.
 
 It speaks the [JSON login contract](../../docs/contracts/json-login-v1.md),
 which every Keycloak minor Unstyled supports serves.
@@ -98,8 +98,8 @@ included, and is long.
 
 ## Install
 
-The package is not on npm yet. Each Unstyled release from 0.2.0 on publishes it
-to npm at the release's version, and from then on a SPA installs it with:
+The package is not on npm yet. Each Unstyled release publishes it to npm at the
+release's version, and from the first one on a SPA installs it with:
 
 ```bash
 npm install @sofired/unstyled-keycloak-client
@@ -394,6 +394,8 @@ never reports it.
 | --- | --- |
 | `no-login`, `blocked-url`, `expired-or-invalid`, `step-unavailable`, `unsupported-version`, `not-json`, `invalid-response`, `no-window`, `signed-in` | no |
 | `network`, `server` | yes |
+
+A release may add codes: for one you don't know, show the `message`.
 
 Every export of the main entry is in [`src/index.ts`](src/index.ts).
 `SpaPage` is a page the SPA renders, and `PageOf<"otp">` narrows it to one.
