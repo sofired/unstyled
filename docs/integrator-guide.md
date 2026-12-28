@@ -413,7 +413,7 @@ which bundles them. See
 submits and finishes login steps. It checks `flow`, `actionUrl`, `browserUrl`,
 the terminal URLs and the page's links as the
 [security contract](#the-login-spa-security-contract) requires. The helper is
-not on npm yet. Each release from 0.2.0 on publishes it as
+not on npm yet. Each release publishes it as
 `@sofired/unstyled-keycloak-client`, at the release's version, for
 `npm install @sofired/unstyled-keycloak-client`. Until then its
 [Install](../packages/client/README.md#install) section says how to use it.

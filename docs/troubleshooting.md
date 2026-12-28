@@ -1,7 +1,9 @@
 # Troubleshooting
 
 Find what you see, then the cause and the fix. Each fix links to the setting in
-the [configuration reference](configuration.md).
+the [configuration reference](configuration.md). For an error code from the
+client helper, see
+[its troubleshooting table](../packages/client/README.md#troubleshooting).
 
 - [Where to look](#where-to-look)
 - [I get Keycloak's HTML](#i-get-keycloaks-html)

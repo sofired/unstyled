@@ -22,9 +22,9 @@ It makes six guarantees about that work. The
 The login SPA is yours. Checking `flow` and `actionUrl`, fetching as JSON,
 following `{"redirect"}` and submitting `{"formPost"}` are specified in the
 [contract](../contracts/json-login-v1.md) and the
-[integrator guide](../integrator-guide.md). The client helper
-(`packages/client`) implements them. Unstyled adds no server-side check of the
-SPA.
+[integrator guide](../integrator-guide.md). The optional
+[client helper](../../packages/client/README.md) implements them in your SPA.
+Unstyled adds no server-side check of the SPA.
 
 Everything else belongs to Keycloak or your deployment, and Unstyled adds no
 checks or tests for it. [What Keycloak and your edge

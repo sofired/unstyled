@@ -1,10 +1,17 @@
 # Installing, swapping and rolling back a release
 
-A release is one provider JAR per supported Keycloak minor. You run your own
-Keycloak; Unstyled adds a JAR to it. What changed in each release is in the
-[changelog](../CHANGELOG.md).
+A release is one provider JAR per supported Keycloak minor, which you add to
+your own Keycloak, and the [client helper](../packages/client/README.md) on npm
+at the same version, which a login SPA can use. The steps below are for the JAR;
+the SPA's are in [The client helper](#the-client-helper). What changed in each
+release is in the [changelog](../CHANGELOG.md).
 
 ## Install or upgrade
+
+When you upgrade, deploy any login SPA changes the release needs before the JAR
+or with it, as
+[The client helper and the provider](versioning.md#the-client-helper-and-the-provider)
+explains.
 
 1. Download the JAR for your Keycloak's minor from the GitHub release
    (`unstyled-keycloak-26.7-<version>.jar` for Keycloak 26.7.x), and the release's
@@ -50,6 +57,21 @@ and expect both JAR versions to run side by side until the last one is done.
 A rollback leaves Unstyled's settings in place: the realm's theme, its realm
 attributes (`unstyled.loginUiUrl`, `unstyled.pageFallback`) and any
 `UNSTYLED_*` environment variables on the server.
+
+## The client helper
+
+The client helper is part of your login SPA, not of Keycloak. Install, upgrade
+or roll it back with npm, then build and deploy the SPA:
+
+```bash
+npm install @sofired/unstyled-keycloak-client@<version>
+```
+
+It doesn't have to be the same version as the provider JAR. When you upgrade
+both, deploy the SPA first or together with the JAR, not after it; when you roll
+both back, roll the JAR back first, so an older SPA never meets a newer provider.
+[The client helper and the provider](versioning.md#the-client-helper-and-the-provider)
+says why.
 
 ## Turn Unstyled off
 

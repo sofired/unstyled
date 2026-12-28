@@ -155,15 +155,17 @@ The Compose stack runs the newest by default (`KEYCLOAK_VERSION` in
 ## Installing a release
 
 No release has been published yet; until one is, build from source as in the
-quick start. A release publishes one provider JAR per
-supported Keycloak minor; you run your own Keycloak with the JAR installed. The
-steps, and the settings Keycloak needs, are in
+quick start. A release publishes one provider JAR per supported Keycloak minor,
+and the [client helper](packages/client/README.md#install) to npm at the same
+version. You run your own Keycloak with the JAR installed. The steps, and the
+settings Keycloak needs, are in
 [Installing a release](docs/production.md#installing-a-release) and the
 [configuration reference](docs/configuration.md).
 
 ## Documentation
 
 - [Integrator guide](docs/integrator-guide.md) — building a login UI on the JSON contract, with the login SPA security contract.
+- [Client helper](packages/client/README.md) — the npm package that does a login SPA's plumbing: quick start, framework recipes and reference.
 - [Configuration reference](docs/configuration.md) — every environment variable and Keycloak-side setting, with defaults and startup refusals.
 - [Production deployment notes](docs/production.md) — what the provider needs from a deployment, what your edge must not break, and the production Compose example. Read it before you deploy.
 - [Troubleshooting](docs/troubleshooting.md) — Keycloak's HTML where JSON was expected, a hand-off that does nothing, and the log lines to look for.

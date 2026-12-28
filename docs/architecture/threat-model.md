@@ -2,7 +2,9 @@
 
 Unstyled is the `login-json` provider and two JAX-RS filters, all in the
 provider JAR and running inside Keycloak. It opens no port and makes no outbound
-request. To report a vulnerability, see the
+request. The optional [client helper](../../packages/client/README.md#security-model)
+runs in your login SPA, and its README lists the checks it makes; this page
+covers the provider JAR. To report a vulnerability, see the
 [security policy](../../SECURITY.md). [What Unstyled owns](responsibilities.md)
 says who owns what.
 
