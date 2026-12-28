@@ -29,7 +29,8 @@ Please reproduce the problem before you report it, and include:
   removed.
 
 Please keep the details out of anything public, including issues, pull requests
-and public forks, until a fix is released.
+and public forks, until a fix is released. If you plan to publish by a certain
+date, tell me in the report and we'll work out the timing there.
 
 ## Supported versions
 
