@@ -23,9 +23,10 @@ name: Release
 # The release is created as a draft with every asset and published as the
 # last step, so it is never public half-uploaded; a failure after the draft
 # exists deletes it (the tag stays). It is always a prerelease; promoting it
-# is a manual step. A run that finds a release for the tag already there,
-# draft or not, fails and changes nothing. The tag must still point at the
-# commit the run tested.
+# is a manual step. The repository's releases are immutable: once one is
+# published, its assets and tag can't change. A run that finds a release for
+# the tag already there, draft or not, fails and changes nothing. The tag must
+# still point at the commit the run tested.
 on:
   workflow_dispatch:
     inputs:
@@ -85,7 +86,7 @@ jobs:
             # the publishing job checks again before it creates anything.
             [ "${REF}" = "refs/tags/${TAG}" ] || { echo "::error::Publishing needs the run on the tag itself (gh workflow run release.yml --ref ${TAG} ...), not ${REF}; nothing was published."; exit 1; }
             if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-              echo "::error::A GitHub release for ${TAG} already exists; delete it first if it should be rebuilt. Nothing was published."
+              echo "::error::A GitHub release for ${TAG} already exists, and a published release can't be replaced; release a new version. Nothing was published."
               exit 1
             fi
           fi
@@ -374,7 +375,7 @@ jobs:
           fi
           existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" | jq -r --arg tag "${TAG}" '.[] | select(.tag_name == $tag) | "\(.id) draft=\(.draft)"')"
           if [ -n "${existing}" ]; then
-            echo "::error::A release for ${TAG} already exists (${existing//$'\n'/, }); delete it, draft or not, to publish again. Nothing was published."
+            echo "::error::A release for ${TAG} already exists (${existing//$'\n'/, }). Delete it if it is a draft; a published release can't be replaced, so release a new version. Nothing was published."
             exit 1
           fi
 
@@ -399,7 +400,7 @@ jobs:
             if [ -s release-notes.md ]; then
               notes_args=(-F body=@release-notes.md)
             else
-              echo "::warning::CHANGELOG.md has no section '## [${VERSION}]'; using generated notes. Edit the release notes after publishing, or delete the release and tag a commit whose changelog has the section."
+              echo "::warning::CHANGELOG.md has no section '## [${VERSION}]'; using generated notes. Edit the release notes after publishing."
             fi
           fi
           # The draft's id is recorded as soon as it exists, so the publish and
