@@ -40,8 +40,10 @@ To publish a release:
    in [CHANGELOG.md](../../CHANGELOG.md) to a dated heading, `## [0.2.0] -
    YYYY-MM-DD` (the version without the `v`), with its link at the bottom.
    The release notes are that section.
-2. Tag that merge commit and push the tag. The commit must contain
-   `release.yml`, because the run uses the workflow file as it is at the tag.
+2. Tag that merge commit with the version and a leading `v`, such as `v0.2.0`,
+   and push the tag; the run rejects a tag without the `v`. The commit must
+   contain `release.yml`, because the run uses the workflow file as it is at the
+   tag.
 3. Run the workflow on the tag itself, with `publish=true`:
 
        gh workflow run release.yml --ref v0.2.0 -f tag=v0.2.0 -f publish=true
