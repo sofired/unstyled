@@ -11,8 +11,8 @@ Unstyled has two things that are versioned:
 
 ## Where the version comes from
 
-The git tag is the only source. I push the tag (`v1.2.3`, optionally with a
-`-rc.1` style suffix) and run
+The git tag is the only source. The maintainer pushes the tag (`v1.2.3`,
+optionally with a `-rc.1` style suffix) and runs
 [`release.yml`](../.github/workflows/release.yml) on it. The workflow takes the
 version from the tag, builds every provider JAR with it (`-PreleaseVersion`),
 tests them, and creates the GitHub release with the JARs attached once its gate
