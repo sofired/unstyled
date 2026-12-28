@@ -41,8 +41,7 @@ on:
 
 # Runs that publish queue per tag. A dry run gets a group of its own, so it
 # can never wait in front of, or replace, a queued release run (GitHub keeps
-# one pending run per group). The tag isn't normalised (v1.2.3 and 1.2.3 get
-# different groups); expressions can't strip the prefix.
+# one pending run per group).
 concurrency:
   group: ${{ inputs.publish && format('release-{0}', inputs.tag) || format('release-dry-{0}', github.run_id) }}
   cancel-in-progress: false
@@ -52,7 +51,9 @@ permissions:
 
 jobs:
   # Fail fast, before anything is published, on a tag the JAR name can't be
-  # derived from.
+  # derived from. The v is required because the npm environment deploys only
+  # from v* tags: without it, the GitHub release would go out and the npm
+  # publish would then be blocked.
   version:
     # Pinned on purpose, unlike CI: a release attaches the JARs and runs only
     # on a tag, so a runner image change should reach it after CI
@@ -73,8 +74,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ ! "${TAG}" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
-            echo "::error::Release tag '${TAG}' is not a semver version (1.2.3 or v1.2.3, optionally with a -prerelease suffix); nothing was published."
+          if [[ ! "${TAG}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::Release tag '${TAG}' must be v followed by a semver version (v1.2.3, optionally with a -prerelease suffix); nothing was published."
             exit 1
           fi
           if [ "${PUBLISH}" = true ]; then
