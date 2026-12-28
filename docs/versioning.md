@@ -11,13 +11,15 @@ Unstyled has two things that are versioned:
 
 ## Where the version comes from
 
-The git tag is the only source. Publishing a GitHub release creates the tag
-(`1.2.3` or `v1.2.3`, optionally with a `-rc.1` style suffix), and
-[`release.yml`](../.github/workflows/release.yml), which runs on that release,
-derives the provider JAR names from it (`-PreleaseVersion`) and attaches the
-JARs once its gate passes. Every provider JAR of a release therefore carries
-the same version, and a release is the unit that is tested together. A locally
-built JAR without `-PreleaseVersion` is `0.1.0-SNAPSHOT`.
+The git tag is the only source. I push the tag (`v1.2.3`, optionally with a
+`-rc.1` style suffix) and run
+[`release.yml`](../.github/workflows/release.yml) on it. The workflow takes the
+version from the tag, builds every provider JAR with it (`-PreleaseVersion`),
+tests them, and creates the GitHub release with the JARs attached once its gate
+passes. Every provider JAR of a release therefore carries the same version, and
+a release is the unit that is tested together. The steps are in
+[Publishing a release](development/publishing.md). A locally built JAR without
+`-PreleaseVersion` is `0.1.0-SNAPSHOT`.
 
 ## Supported Keycloak versions
 
