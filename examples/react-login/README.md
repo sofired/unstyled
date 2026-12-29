@@ -68,19 +68,50 @@ function useLogin() {
    password, a one-time-code challenge, and a password update. When Keycloak
    offers multiple authenticators, its choices populate the select.
    [`stepPresentation.ts`](src/fieldwork/stepPresentation.ts) contains those
-   display choices, including Fieldwork’s error wording. Buttons, fields and
-   the password recovery link show the labels Keycloak sends, in the page’s
-   language. Fieldwork’s own wording covers progress, provider links, and the
-   **Email** label on sign-in and password reset.
+   display choices, including Fieldwork’s error wording. Headings, buttons,
+   fields and the password recovery link show the text Keycloak sends, in the
+   page’s language. See [Fieldwork’s own wording](#fieldworks-own-wording)
+   for the rest.
 2. React arranges those controls in a native form. Registration puts them in
-   two panels, as shown below. [`LoginContent.tsx`](src/LoginContent.tsx)
-   shows the step’s links and offers Retry when the client provides it.
+   two [panels](#customize-the-registration-layout).
+   [`LoginContent.tsx`](src/LoginContent.tsx) shows the step’s links and
+   offers Retry when the client provides it.
 3. The form passes the submit event to `login.submit(page, event)`. The
    client reads the fields and the pressed button, submits to Keycloak, and
    handles the next step or redirect.
 
 See the [client reference](../../packages/client/README.md#reference) for
 the rest of the API.
+
+## Fieldwork’s own wording
+
+Keycloak’s text covers its own pages: each page’s title, its fields and
+buttons, and the names of the button that shows and hides a password. Fieldwork
+writes the text for what it adds, in English only. It includes:
+
+- progress and Retry
+- the headings and notices for a sent reset email, an interrupted reset, an
+  ended session, a finished sign-in, and a step it can’t show
+- the client library’s message when a request fails
+- the two registration stages, their **Required** markers, and the buttons
+  that move between them
+- the **Sign up** and **Back to sign in** links in the header, and
+  **Sign in with** before a provider’s name
+- help for the one-time code, the reset email, and mistyped passwords
+- the demo guide
+
+It also rewords two Keycloak errors on purpose: a wrong one-time code, and a
+wrong email or password in a realm that signs in with email.
+[`stepPresentation.ts`](src/fieldwork/stepPresentation.ts) matches the page and
+the message’s `key`. To word a title or label your own way, match `page` and its
+`titleKey` or `labelKey`
+([contract](../../docs/contracts/json-login-v1.md#message-keys-for-labels-and-titles)).
+
+If your realm offers other languages, translate this wording too. Until then,
+Fieldwork marks its own headings, notices and controls as English
+([`english.ts`](src/fieldwork/english.ts)). The exceptions are its
+wording for errors in a form, the one-time-code help and the “Authenticator”
+labels.
 
 ## Customize the registration layout
 

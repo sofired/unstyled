@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { test, expect } from "./test.js";
-import { BASE_URL, AUTH_ENDPOINT, OTP_DEVICE_SECRET, TEST_USER, admin, authQuery, createTestUser, deleteUserByUsername, mailedLink, totpCode } from "./helpers.js";
+import { BASE_URL, AUTH_ENDPOINT, OTP_DEVICE_SECRET, TEST_USER, admin, authQuery, createTestUser, deleteUserByUsername, mailedLink, totpCode, useRealmPatch } from "./helpers.js";
 
 // Sign-in through the React example (examples/react-login), which the edge
 // serves at /login in place of the fixture SPA.
@@ -31,6 +31,14 @@ const isActionPost = (res: { request(): { method(): string }; url(): string }) =
   res.request().method() === "POST" && res.url().includes("/login-actions/");
 
 test.describe("React example login (browser)", { tag: "@react-login" }, () => {
+  // Restores the realm even when a test times out.
+  let restoreRealm: (() => Promise<void>) | undefined;
+  test.afterEach(async () => {
+    const restore = restoreRealm;
+    restoreRealm = undefined;
+    await restore?.();
+  });
+
   test.beforeEach(() => {
     test.skip(!REACT_LOGIN, "needs a stack serving the example (compose/docker-compose.react-login.yml) and UNSTYLED_E2E_REACT_LOGIN=1");
   });
@@ -68,7 +76,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     expect(flowRequests).toBe(1);
     await page.unroute(initialStep);
     await expect(email).toHaveAttribute("type", "email");
-    await expect(page).toHaveTitle("Sign in | Fieldwork");
+    await expect(page).toHaveTitle("Sign in to your account | Fieldwork");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await screen.getByText("Demo sign-in credentials", { exact: true }).click();
     for (const credential of [DEMO_EMAIL, TEST_USER.password]) {
@@ -133,12 +141,12 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await expect(demoGuide.getByText("Copied", { exact: true })).toHaveCount(0);
     const firstSignIn = page.url();
     await screen.getByRole("link", { name: "Forgot Password?", exact: true }).click();
-    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Reset your password");
+    await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Forgot Your Password?");
     await expect(email).toHaveAttribute("type", "email");
     await expect(email).toHaveAttribute("name", "username");
     await expect(email).toHaveValue(DEMO_EMAIL);
     await expect(screen.getByRole("button", { name: "Submit", exact: true })).toBeVisible();
-    await expect(page).toHaveTitle("Reset your password | Fieldwork");
+    await expect(page).toHaveTitle("Forgot Your Password? | Fieldwork");
     await page.goBack();
     await expect(page).toHaveURL(firstSignIn);
     await expect(screen.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
@@ -150,7 +158,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await expect(page).toHaveURL(resumedSignIn);
     await expect(email).toBeVisible();
     await page.goBack();
-    await expect(screen.getByRole("heading")).toHaveText("Reset your password");
+    await expect(screen.getByRole("heading")).toHaveText("Forgot Your Password?");
     await page.goBack();
     await expect(page).toHaveURL(firstSignIn);
     await expect(screen.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
@@ -160,7 +168,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.goto(authorization);
     const originalSignIn = page.url();
     await page.getByRole("link", { name: "Sign up", exact: true }).click();
-    await expect(screen.getByRole("heading")).toHaveText("Create an account");
+    await expect(screen.getByRole("heading")).toHaveText("Register");
     await page.getByRole("link", { name: "Back to sign in" }).click();
     await page.getByLabel("Email", { exact: true }).fill(DEMO_EMAIL);
     await screen.getByText("Demo sign-in credentials", { exact: true }).click();
@@ -238,7 +246,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     const user = await createTestUser();
     try {
       await page.goto(`${BASE_URL}${AUTH_ENDPOINT}?${authQuery()}`);
-      const screen = page.getByRole("main", { name: "Sign in", exact: true });
+      const screen = page.getByRole("main", { name: "Sign in to your account", exact: true });
       await expect(screen.getByRole("link", { name: /forgot password/i })).toBeVisible();
       await expect(screen.getByText("Demo sign-in credentials")).toHaveCount(0);
       await expect(screen.getByRole("link", { name: "Register", exact: true })).toHaveCount(0);
@@ -299,7 +307,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.route(`**/realms/${DEMO_REALM}/login-actions/authenticate?*`, (route) => {
       if (route.request().method() !== "POST") return route.continue();
       return route.fulfill({ json: {
-        contractVersion: "json-login-v1", handoff: "spa", page: "expired",
+        contractVersion: "json-login-v1", handoff: "spa", page: "expired", title: "Page has expired",
         messages: [], fieldErrors: {},
         links: [
           { type: "restart", url: `${BASE_URL}/realms/${DEMO_REALM}/login-actions/restart`, label: "Restart" },
@@ -310,13 +318,13 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.getByLabel("Email", { exact: true }).fill(DEMO_EMAIL);
     await page.locator('input[name="password"]').fill(TEST_USER.password);
     await page.getByRole("button", { name: "Sign In", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Sign-in session ended" })).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Page has expired" })).toBeFocused();
     await expect(page.getByRole("link", { name: "Continue", exact: true }))
       .toHaveAttribute("href", new RegExp(`/realms/${DEMO_REALM}/login-actions/authenticate$`));
     await expect(page.getByRole("link", { name: "Restart", exact: true })).toBeVisible();
   });
 
-  test("shows the button, link and field labels Keycloak sends, in any language", async ({ page }) => {
+  test("shows the titles and labels Keycloak sends, in any language", async ({ page }) => {
     // Every label replaced with one that matches no language.
     await page.route(`**/realms/${DEMO_REALM}/login-actions/**`, async (route) => {
       if (route.request().resourceType() !== "fetch") return route.continue();
@@ -324,10 +332,15 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
       const body = await response.json();
       return route.fulfill({ response, json: {
         ...body,
+        title: `Xx ${body.page}`,
         form: body.form && {
           ...body.form,
           submitLabel: "Xx Submit",
-          fields: body.form.fields.map((field: { name: string }) => ({ ...field, label: `Xx ${field.name}` })),
+          fields: body.form.fields.map((field: { name: string; type: string }) => ({
+            ...field,
+            label: `Xx ${field.name}`,
+            ...(field.type === "password" && { showLabel: "Xx Show", hideLabel: "Xx Hide" }),
+          })),
         },
         links: body.links?.map((link: { type: string }) => ({ ...link, label: `Xx ${link.type}` })),
       } });
@@ -335,7 +348,13 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await startFromApp(page);
     await expect(page.locator("form button.primary")).toHaveText("Xx Submit");
     await expect(page.getByRole("link", { name: "Xx reset-credentials", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Show Xx password", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Xx login");
+    const show = page.getByRole("button", { name: "Xx Show", exact: true });
+    await expect(show).toHaveAccessibleDescription("Xx password");
+    await show.click();
+    await expect(page.locator('input[name="password"]')).toHaveAttribute("type", "text");
+    await page.getByRole("button", { name: "Xx Hide", exact: true }).click();
+    await expect(page.locator('input[name="password"]')).toHaveAttribute("type", "password");
 
     await page.getByRole("banner").getByRole("link", { name: "Sign up", exact: true }).click();
     await page.getByRole("textbox", { name: "Xx email", exact: true }).fill("labels@example.com");
@@ -343,6 +362,126 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.getByRole("textbox", { name: "Xx lastName", exact: true }).fill("Check");
     await page.getByRole("button", { name: "Continue to password" }).click();
     await expect(page.getByRole("button", { name: "Xx Submit", exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: "Xx Show", exact: true })).toBeVisible();
+  });
+
+  test("shows sign-in, registration and password reset in the realm's language", async ({ page }) => {
+    restoreRealm = await useRealmPatch({
+      settings: { internationalizationEnabled: true, supportedLocales: ["en", "de"], defaultLocale: "de" },
+      unsetSettings: { supportedLocales: [], defaultLocale: "" },
+    }, DEMO_REALM);
+    // Without a language of its own, the browser gets the realm's.
+    await page.setExtraHTTPHeaders({ "Accept-Language": "" });
+
+    /** Take `step`, and compare the page with the payload it was drawn from. */
+    async function expectInGerman(name: string, step: () => Promise<unknown>) {
+      const loaded = page.waitForResponse((response) => response.ok() &&
+        response.request().resourceType() === "fetch" && response.url().includes("/login-actions/"));
+      await step();
+      const payload = await (await loaded).json();
+      expect(payload).toMatchObject({ page: name, locale: { current: "de" } });
+      await expect(page.locator("html")).toHaveAttribute("lang", "de");
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(payload.title);
+      const form = page.locator("form");
+      for (const field of payload.form.fields.filter(({ type }: { type: string }) => type !== "hidden")) {
+        const id = await form.locator(`[name="${field.name}"]`).getAttribute("id");
+        await expect(form.locator(`label[for="${id}"]`)).toContainText(field.label);
+      }
+      if (name !== "register") await expect(form.locator("button.primary")).toHaveText(payload.form.submitLabel);
+      return payload;
+    }
+
+    const login = await expectInGerman("login", () => page.goto(FIELDWORK_LOGIN));
+    const { showLabel } = login.form.fields.find(({ name }: { name: string }) => name === "password");
+    await expect(page.getByRole("button", { name: showLabel, exact: true })).toBeVisible();
+    const signInUrl = page.url();
+
+    const registration = await expectInGerman("register", () => page.getByRole("link", { name: "Sign up" }).click());
+    await page.locator('[name="firstName"]').fill("Erika");
+    await page.locator('[name="lastName"]').fill("Beispiel");
+    await page.locator('[name="email"]').fill("erika@example.com");
+    await page.getByRole("button", { name: "Continue to password" }).click();
+    await expect(page.getByRole("button", { name: registration.form.submitLabel, exact: true })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: showLabel, exact: true })).toBeVisible();
+
+    await page.goto(signInUrl);
+    const recovery = login.links.find(({ type }: { type: string }) => type === "reset-credentials");
+    const recoveryLink = page.getByRole("link", { name: recovery.label, exact: true });
+    // Until sign-in is back, the next answer is its own and not the reset page's.
+    await expect(recoveryLink).toBeVisible();
+    await expectInGerman("reset-password", () => recoveryLink.click());
+  });
+
+  test("follows the page's language and direction, and returns to English for its own notices", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    const html = page.locator("html");
+    const heading = page.getByRole("heading", { level: 1 });
+    const locale = { current: "ar", rtl: true, supported: [] };
+    const title = "Donaudampfschifffahrtsgesellschaftskonto";
+    const steps = `**/realms/${DEMO_REALM}/login-actions/**`;
+    await page.route(steps, async (route) => {
+      if (route.request().resourceType() !== "fetch" || route.request().method() === "POST") return route.continue();
+      const response = await route.fetch();
+      const body = await response.json();
+      const form = body.form && { ...body.form, submitLabel: title,
+        fields: body.form.fields.map((field: object) => ({ ...field, label: title })) };
+      return route.fulfill({ response, json: { ...body, title, form, locale } });
+    });
+
+    // The heading keeps its text and language while the browser leaves for the app.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/auth/callback?*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(FIELDWORK_LOGIN);
+    await expect(heading).toHaveText(title);
+    await expect(html).toHaveAttribute("lang", "ar");
+    await expect(html).toHaveAttribute("dir", "rtl");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.locator('[name="username"]').fill(DEMO_EMAIL);
+    await page.locator('[name="password"]').fill(TEST_USER.password);
+    // The page reports its own changes: reading it would wait for the navigation held here.
+    const seen: unknown[] = [];
+    await page.exposeFunction("reportChange", (change: unknown) => void seen.push(change));
+    await page.evaluate(() => new MutationObserver(() => {
+      const status = document.querySelector("p.status");
+      (window as unknown as { reportChange(change: unknown): void }).reportChange([status?.textContent,
+        status?.getAttribute("lang"), document.querySelector("h1")?.textContent, document.documentElement.lang]);
+    }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true }));
+    try {
+      await page.locator("form button.primary").click({ noWaitAfter: true });
+      await expect.poll(() => seen.at(-1)).toEqual(["Signing you in…", "en", title, "ar"]);
+    } finally {
+      release();
+    }
+    await expect(page).toHaveURL(/\/auth\/callback\?/);
+
+    // An information page titled with its own messages shows them once.
+    await page.context().clearCookies();
+    const texts = ["First message.", "Second message."];
+    await page.route(steps, (route) => route.request().resourceType() !== "fetch" ? route.fallback() : route.fulfill({ json: {
+      contractVersion: "json-login-v1", handoff: "spa", page: "info", title: texts.join(" "), locale,
+      messages: texts.map((text) => ({ type: "info", text })), fieldErrors: {}, links: [],
+    } }), { times: 1 });
+    await page.goto(FIELDWORK_LOGIN);
+    await expect(heading).toHaveText(texts.join(" "));
+    await expect(heading).toBeFocused();
+    await expect(page.getByText(texts[0])).toHaveCount(1);
+    await expect(html).toHaveAttribute("dir", "rtl");
+
+    // Fieldwork's own notice replaces the page, in English.
+    await page.goto(FIELDWORK_LOGIN);
+    await expect(heading).toHaveText(title);
+    await page.route(steps, (route) => route.request().method() === "POST"
+      ? route.fulfill({ status: 400, json: { error: "Session expired." } }) : route.fallback());
+    await page.locator('[name="username"]').fill(DEMO_EMAIL);
+    await page.locator('[name="password"]').fill(TEST_USER.password);
+    await page.locator("form button.primary").click();
+    await expect(heading).toHaveText("Sign-in session ended");
+    await expect(html).toHaveAttribute("lang", "en");
+    await expect(html).toHaveAttribute("dir", "ltr");
   });
 
   test("focuses Retry after a network failure and keeps the sign-in form", async ({ page }) => {
@@ -368,7 +507,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await expect(signup).toBeVisible();
     const signInUrl = page.url();
     await signup.click();
-    const registration = page.getByRole("main", { name: "Create an account" });
+    const registration = page.getByRole("main", { name: "Register", exact: true });
     await expect(registration).toBeVisible();
     const registrationUrl = page.url();
     await page.goBack();
@@ -378,7 +517,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await expect(page).toHaveURL(registrationUrl);
     await expect(registration).toBeVisible();
     await page.reload();
-    await expect(page).toHaveTitle("Create an account | Fieldwork");
+    await expect(page).toHaveTitle("Register | Fieldwork");
     const form = page.locator("form");
     await expect(form.locator('[name="username"]')).toHaveCount(0);
     const username = `fieldwork-${Date.now()}`;
@@ -469,7 +608,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
       const confirmationBox = await confirmation.boundingBox();
       expect(passwordBox?.x).toBe(confirmationBox?.x);
       expect(confirmationBox?.y ?? 0).toBeGreaterThan((passwordBox?.y ?? 0) + (passwordBox?.height ?? 0));
-      const showPasswords = account.getByRole("checkbox", { name: "Show passwords", exact: true });
+      const showPasswords = account.getByRole("checkbox", { name: "Show password", exact: true });
       await expect(showPasswords).not.toBeChecked();
       await showPasswords.check();
       await expect(password).toHaveAttribute("type", "text");
@@ -568,7 +707,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
         }
       });
       await recovery.goto(emailedLink);
-      const update = recovery.getByRole("heading", { name: "Update your password" });
+      const update = recovery.getByRole("heading", { name: "Update password" });
       await expect(update).toBeVisible();
       await expect(recovery.getByRole("button", { name: "Submit", exact: true })).toBeVisible();
       await expect(recovery.getByRole("link", { name: "Back to sign in" })).toBeVisible();
@@ -590,7 +729,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
       await expect(unrelated.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
       await unrelated.goto(resume);
       await unrelated.getByRole("link", { name: "Request another reset link" }).click();
-      await expect(unrelated.getByRole("heading", { level: 1 })).toHaveText("Reset your password");
+      await expect(unrelated.getByRole("heading", { level: 1 })).toHaveText("Forgot Your Password?");
       await expect(unrelated.getByRole("button", { name: "Submit", exact: true })).toBeVisible();
 
       const newPassword = recovery.locator('input[name="password-new"]');
@@ -607,6 +746,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
       await expect(recovery.getByText("Passwords do not match. Re-enter your confirmation.")).toBeVisible();
       await confirmation.fill(password);
       await recovery.locator("form button.primary").click();
+      await expect(recovery.getByRole("heading", { name: "Account updated", exact: true })).toBeFocused();
       await expect(recovery.getByText("Your account has been updated.", { exact: true })).toBeVisible();
 
       await page.goto(FIELDWORK_LOGIN);
@@ -629,7 +769,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     ] });
     try {
       await page.setViewportSize({ width: 390, height: 844 });
-      const otpScreen = page.getByRole("main", { name: "Enter your code" });
+      const otpScreen = page.getByRole("main", { name: "Sign In", exact: true });
       await page.goto(FIELDWORK_LOGIN);
       async function enterPassword() {
         await page.locator('input[name="username"]').fill(`${user.username}@example.com`);
@@ -641,7 +781,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
       await enterPassword();
       await page.getByRole("link", { name: "Back to sign in" }).click();
       await expect(otpScreen).toBeHidden();
-      await expect(page).toHaveTitle("Sign in | Fieldwork");
+      await expect(page).toHaveTitle("Sign in to your account | Fieldwork");
 
       // The second step is another page of fields, drawn by the same code.
       const step = await enterPassword();
@@ -702,7 +842,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.getByTestId("demo-sign-in").click();
 
     const screen = page.getByRole("main");
-    await expect(page).toHaveTitle("Sign in | Fieldwork");
+    await expect(page).toHaveTitle("Sign in to your account | Fieldwork");
     await expect(screen.getByText("Demo sign-in credentials", { exact: true })).toBeVisible();
     await page.getByLabel("Email", { exact: true }).fill(DEMO_EMAIL);
     await page.locator('input[name="password"]').fill(TEST_USER.password);

@@ -11,14 +11,6 @@ const login = createLoginClient();
 // see "What to take from it" in e2e/fixtures/login-ui/README.md.
 const NEEDS_MORE = new Set(["webauthn", "webauthn-register", "webauthn-error", "x509-confirm", "saml-post-form", "frontchannel-logout"]);
 
-const stepTitles: Partial<Record<SpaPage["page"], string>> = {
-  register: "Create an account",
-  "reset-password": "Reset your password",
-  "update-password": "Update your password",
-  otp: "Enter your code",
-  expired: "Sign-in session ended",
-};
-
 // A number for each page object the client gives us. Used as the form's React
 // key, so every new page gets a fresh form (a wrong password's retry shows an
 // empty password field) while the same page keeps what the user typed.
@@ -48,14 +40,20 @@ export function useLoginFlow() {
   const unsupported = Boolean(page && (NEEDS_MORE.has(page.page) ||
     (page.page === "otp" && (page.pageId === "LOGIN_CONFIG_TOTP" || page.pageId === "LOGIN_RESET_OTP")) ||
     page.form?.fields.some((field) => field.type === "radio" || field.type === "textarea")));
+  // Until the next page is here, the heading stays as it was.
+  const [lastPage, setLastPage] = useState(page);
+  if (page && page !== lastPage) setLastPage(page);
+  const titled = page ?? (complete || state.status === "error" ? undefined : lastPage);
   const title = complete ? "Sign-in complete"
     : unsupported ? "Continue sign-in in your app"
-    : (page && stepTitles[page.page]) ?? "Sign in";
+    : titled?.title ?? "Sign in";
+  // Keycloak's language, unless the title is this example's own English one.
+  const locale = unsupported || !titled?.title ? undefined : titled.locale;
   const submit: FormEventHandler<HTMLFormElement> = (event) => {
     if (page) void login.submit(page, event);
   };
 
-  return { state, page, complete, unsupported, title, stepId: page && keyOf(page), submit };
+  return { state, page, complete, unsupported, title, locale, stepId: page && keyOf(page), submit };
 }
 
 export type LoginFlow = ReturnType<typeof useLoginFlow>;

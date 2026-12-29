@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { english } from "./english";
 
 type CopyResult = "copied" | "selected" | "unavailable";
 const demoEmail = "testuser@example.com";
@@ -79,7 +80,7 @@ export function DemoGuide({ onFill, submitting }: {
   }
 
   return (
-    <details className="demo-guide" ref={guide} onToggle={(event) => {
+    <details className="demo-guide" {...english} ref={guide} onToggle={(event) => {
       if (!event.currentTarget.open) {
         copyRequest.current++;
         clearFeedback();

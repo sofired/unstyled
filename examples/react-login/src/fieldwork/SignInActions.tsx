@@ -3,6 +3,7 @@ import type { LoginState, SpaPage } from "@sofired/unstyled-keycloak-client";
 import { handOffRecoveryEmail } from "../authHistory";
 import { DemoGuide } from "./DemoGuide";
 import { demoRealm } from "./demoAuth";
+import { english } from "./english";
 import { useDemoCredentials } from "./useDemoCredentials";
 
 export function SignInActions({ page, form, recoveryLink, progress, children }: {
@@ -27,7 +28,7 @@ export function SignInActions({ page, form, recoveryLink, progress, children }: 
         <a href={recoveryLink.href} onClick={prefillRecovery}>{recoveryLink.label}</a>
       </div>}
       <div className="auth-actions">
-        <p role="status" className={progress ? "visually-hidden" : "status demo-fill-status"}>
+        <p role="status" {...english} className={progress ? "visually-hidden" : "status demo-fill-status"}>
           {progress || demo.notice}
         </p>
         {children}

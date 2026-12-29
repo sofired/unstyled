@@ -36,9 +36,9 @@ export function presentStep({ page, links, actions, status }: StepState) {
   const controls = orderedFields.map((field) => {
     const isOtpCode = page.page === "otp" && field.name === "otp" && field.autocomplete === "one-time-code";
     let input = field;
-    // Keycloak expects the identifier under the contract's username field name.
+    // The username field takes an email address in a realm that signs in with one.
     if ((emailSignIn || emailRecovery) && field.name === "username") {
-      input = { ...field, type: "email", label: "Email" };
+      input = { ...field, type: "email" };
     } else if (registration && field.name === "email") {
       input = { ...field, type: "email" };
     } else if (registration && !field.autocomplete && (field.name === "firstName" || field.name === "lastName")) {
@@ -64,9 +64,13 @@ export function presentStep({ page, links, actions, status }: StepState) {
     return { field: { ...input, options }, isOtpCode, errors: (page.fieldErrors[field.name] ?? []).map(displayText) };
   });
 
+  // An information page without a header has its messages as its title, which the heading already shows.
+  const inTitle = page.page === "info" && page.messages.map(({ text }) => text).join(" ") === page.title;
+  const messages = inTitle ? [] : page.messages;
+
   return {
-    summary: page.messages.filter(({ type }) => type === "error").map(displayText),
-    notes: page.messages.filter(({ type }) => type !== "error").map(displayText),
+    summary: messages.filter(({ type }) => type === "error").map(displayText),
+    notes: messages.filter(({ type }) => type !== "error").map(displayText),
     hasErrors: hasErrors(page),
     controls,
     actions: actions.map((action) => ({ ...action, label: (action.primary && signInProgress) || action.label })),
