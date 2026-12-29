@@ -193,7 +193,7 @@ button.primary[aria-busy="true"] { opacity: 1; }
 .registration-restart { font-size: 0.875rem; }
 
 @media (width <= 24rem) {
-  .registration-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; }
+  .registration-actions { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); align-items: stretch; }
   .registration-actions button { padding-inline: 0.5rem; }
 }
 
