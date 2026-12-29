@@ -164,15 +164,15 @@ final class PageTitlesTest {
         assertFalse(router(Map.of("messageHeader", "")).buildPageDetails(LoginFormsPages.INFO).containsKey("title"));
 
         assertEquals(Map.of(), titled());
-        assertEquals(Map.of("title", "Email sent to jane.", "titleKey", "sent", "titleArgs", List.of("jane")),
+        assertEquals(Map.of("title", "Email sent to jane.", "titleKey", "sent", "titleArgs", List.of("jane"), "titleFromMessages", true),
             titled(new PageMessage(null, MessageType.INFO, "Email sent to jane.", "sent", List.of("jane"))));
-        assertEquals(Map.of("title", "Written out"), titled(new PageMessage(null, MessageType.INFO, "Written out", null, null)));
-        assertEquals(Map.of("title", "Q &amp; A"), titled(new PageMessage(null, MessageType.INFO, "Q &amp; A", null, null)));
+        assertEquals(Map.of("title", "Written out", "titleFromMessages", true), titled(new PageMessage(null, MessageType.INFO, "Written out", null, null)));
+        assertEquals(Map.of("title", "Q &amp; A", "titleFromMessages", true), titled(new PageMessage(null, MessageType.INFO, "Q &amp; A", null, null)));
         // Two messages joined have no key of their own.
-        assertEquals(Map.of("title", "Sent.", "titleKey", "sent"), titled(
+        assertEquals(Map.of("title", "Sent.", "titleKey", "sent", "titleFromMessages", true), titled(
             new PageMessage(null, MessageType.INFO, "Sent.", "sent", null),
             new PageMessage("email", MessageType.INFO, "Sent.", "sent", null)));
-        assertEquals(Map.of("title", "One. Two."), titled(
+        assertEquals(Map.of("title", "One. Two.", "titleFromMessages", true), titled(
             new PageMessage(null, MessageType.INFO, "One.", "one", null), new PageMessage(null, MessageType.INFO, "Two.", "two", null)));
     }
 

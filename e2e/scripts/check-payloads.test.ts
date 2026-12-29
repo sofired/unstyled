@@ -165,6 +165,11 @@ describe("check-payloads", () => {
       expect(run({ payloads: [validLogin, info, { ...untitled, handoff: "browser" }] })).toMatchObject({ status: 0 });
     });
 
+    it("passes on an info page titled with its messages", () => {
+      const messages = [{ text: "One.", type: "info" }, { text: "Two.", type: "info" }];
+      expect(run({ payloads: [validLogin, { ...info, title: "One. Two.", titleFromMessages: true, messages }] })).toMatchObject({ status: 0 });
+    });
+
     it("passes on an unavailable page without a title", () => {
       const unavailable = { ...result, page: "unavailable", error: "unsupported_page" };
       expect(run({ payloads: [validLogin, unavailable] })).toMatchObject({ status: 0 });
@@ -173,6 +178,12 @@ describe("check-payloads", () => {
     it.each([
       ["a page without a title", untitled, "/ has no title"],
       ["an info page with a message and no title", { ...info, messages: [{ text: "Done.", type: "info" }] }, "/ has no title"],
+      ["a title said to be the messages that is not", { ...info, title: "Done", titleFromMessages: true, messages: [{ text: "Sent.", type: "info" }] },
+        "/titleFromMessages is set, but the title is not the text of messages"],
+      ["a page other than info titled with its messages",
+        { ...validLogin, title: "Sent.", titleFromMessages: true, messages: [{ text: "Sent.", type: "info" }] },
+        "/titleFromMessages is set, but the title is not the text of messages"],
+      ["titleFromMessages without a title", { ...info, titleFromMessages: true }, "must have property title when property titleFromMessages is present"],
       ["a list of keys shorter than its texts", { ...validLogin, consequences: ["a", "b"], consequencesKeys: ["deletingImplies"] },
         "/consequencesKeys does not have one entry for each of consequences"],
       ["a key without its text", { ...untitled, titleKey: "loginAccountTitle" }, "must have property title when property titleKey is present"],

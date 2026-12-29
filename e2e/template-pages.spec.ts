@@ -150,7 +150,10 @@ test.describe("Template pages (JSON client)", () => {
       const confirm = await reauthenticated(client, user, await page(client.get(action)));
       const deleted = await submit(client, confirm);
       expect(deleted.page).toBe("info");
-      expect(noticeTexts(deleted)).toContain("User deleted successfully");
+      // Keycloak gives this page no header, so its title is its message.
+      expect(noticeTexts(deleted)).toEqual(["User deleted successfully"]);
+      expect(deleted.title).toBe("User deleted successfully");
+      expect(deleted.titleFromMessages).toBe(true);
       expect(await userExists(user)).toBe(false);
     } finally {
       await runCleanups(cleanups, "a template-page test");

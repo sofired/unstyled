@@ -2049,6 +2049,22 @@ final class JsonLoginFormsProviderTest {
 
         assertEquals(List.of("Your email was sent."), messagesOf(page));
         assertEquals("Your email was sent.", payloadOf(page).get("title"));
+        assertEquals(true, payloadOf(page).get("titleFromMessages"));
+    }
+
+    @Test
+    void anInfoPageWithAHeaderDoesNotSayItsTitleIsItsMessage() throws Exception {
+        Map<String, String> notes = new java.util.HashMap<>();
+        notes.put(CarriedMessages.NOTE, CarriedMessages.encode(JsonPageAliases.pageAlias(LoginFormsPages.INFO), "e1", INFO,
+            List.of(message(null, "Your email was sent.")), NOW_SECONDS));
+
+        JsonLoginFormsProvider provider = jsonPage(notes, "e1");
+        provider.setAttribute("messageHeader", "Done");
+        Response page = provider.createResponse(LoginFormsPages.INFO);
+
+        assertEquals(List.of("Your email was sent."), messagesOf(page));
+        assertEquals("Done", payloadOf(page).get("title"));
+        assertFalse(payloadOf(page).containsKey("titleFromMessages"));
     }
 
     @Test

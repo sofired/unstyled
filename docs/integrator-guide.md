@@ -144,8 +144,9 @@ lists every field. Read it in this order:
 4. **`messages` and `fieldErrors`**: see [Errors](#errors).
 5. **The page's content**: `title` for the heading (it can contain HTML:
    [show it as text or sanitize it](contracts/json-login-v1.md#titles-can-contain-html)),
-   then `form`, `links`, and the page-specific blocks. On an `info` page the
-   title can be the message itself; [show it once](contracts/json-login-v1.md#a-title-that-repeats-the-message).
+   then `form`, `links`, and the page-specific blocks. When
+   `titleFromMessages` is `true`, show the title and
+   [skip `messages`](contracts/json-login-v1.md#when-the-title-is-the-message).
 
 **Forms.** `form.fields` is the whole form. Render each `Field` by its `type`
 (`text`, `password`, `hidden`, `checkbox`, `select`, `radio` and so on; see
@@ -275,7 +276,7 @@ Keycloak.
 
 | What | What the SPA does |
 | --- | --- |
-| `messages` | Show each entry's `text` above the form, styled by its `type` (`error`, `warning`, `info` or `success`). |
+| `messages` | Show each entry's `text` above the form, styled by its `type` (`error`, `warning`, `info` or `success`). When `titleFromMessages` is `true`, skip them: [the title is their text](contracts/json-login-v1.md#when-the-title-is-the-message). |
 | `fieldErrors` | Show each entry's `text` beside the field with that name. Every name is a visible field in `form.fields`, and no error is also in `messages`. |
 | A message's `key` | Match on it to show your own wording, and fall back to `text`. See [Messages and errors](contracts/json-login-v1.md#messages-and-errors). |
 | `handoff: "browser"` with `browserUrl` | The realm falls back to Keycloak's HTML for a step the contract has no form for. Check `browserUrl` as the [security contract](#the-login-spa-security-contract) says, then navigate the top-level browser to it. |

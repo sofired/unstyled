@@ -99,8 +99,9 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 | `handoff` | yes | `"spa" \| "browser"` | Whether a login SPA can complete this step. See [SPA hand-off](#spa-hand-off). |
 | `browserUrl` | no | `string` | For `handoff: "browser"`: absolute URL that re-renders this step as Keycloak HTML on GET. Omitted when no safe re-render URL exists. |
 | `actionUrl` | no | `string` | Absolute form/action target when Keycloak exposes one. Omitted when null. |
-| `title` | no | `string` | The page's heading, as Keycloak's own page words it. It can contain HTML: [show it as text or sanitize it](#titles-can-contain-html). Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one the text of its messages, joined by a space: [show them once](#a-title-that-repeats-the-message). |
+| `title` | no | `string` | The page's heading, as Keycloak's own page words it. It can contain HTML: [show it as text or sanitize it](#titles-can-contain-html). Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one [the text of its messages](#when-the-title-is-the-message). |
 | `titleKey`, `titleArgs` | no | `string`, array | The title's message key and arguments. See [Message keys for labels and titles](#message-keys-for-labels-and-titles). |
+| `titleFromMessages` | no | `boolean` | `true` on an `info` page whose title is the text of its `messages`; otherwise omitted. Show the title and skip the messages: see [When the title is the message](#when-the-title-is-the-message). |
 | `messages` | yes | `PageMessage[]` | The page's general messages, each with its type; `[]` when there are none. See [Messages and errors](#messages-and-errors). |
 | `fieldErrors` | yes | `Record<string, Message[]>` | Errors by the name of a visible field in `form.fields`; `{}` when there are none. See [Messages and errors](#messages-and-errors). |
 | `execution` | no | `string` | Current authentication execution. Omitted when not available. On a required action's page it is the action's id, for example `webauthn-register-passwordless`. |
@@ -114,7 +115,9 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 
 A page's messages are in `messages` and `fieldErrors`. Each one appears once, so
 a SPA can show `messages` above the form and `fieldErrors[name]` beside each
-field without comparing them.
+field without comparing them. The one exception is a page with
+`titleFromMessages: true`: its title is already the text of `messages`, so
+[skip them](#when-the-title-is-the-message).
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |
@@ -213,11 +216,31 @@ well as the key.
 - a name, such as an OTP device's label;
 - a link that joins several messages, such as `resend`.
 
-### A title that repeats the message
+### When the title is the message
 
-An `info` page without a header of its own has the text of `messages` as its
-title, with the message's key when there is exactly one. Show it once: skip the
-messages when their texts, joined by a space, equal `title`.
+Some `info` pages have no heading of their own. The provider then uses the text
+of `messages` as the `title` and sets `titleFromMessages: true`:
+
+```json
+{
+  "page": "info",
+  "title": "User deleted successfully",
+  "titleKey": "userDeletedSuccessfully",
+  "titleFromMessages": true,
+  "messages": [
+    { "type": "info", "text": "User deleted successfully", "key": "userDeletedSuccessfully" }
+  ]
+}
+```
+
+Neither the provider nor the
+[client helper](../../packages/client/README.md) removes the repeat: that is your
+SPA's part. When `titleFromMessages` is `true`, show the title and skip
+`messages`, or the user reads the same text twice. Show the rest of the page,
+such as `requiredActions` and `links`, as usual.
+
+When there are several messages, the title is their texts joined by a space, and
+has no `titleKey`.
 
 ### Titles can contain HTML
 
@@ -1296,8 +1319,9 @@ such as `minLength` and `pattern`. Validate against the schema for those.
   when an error is in both `fieldErrors` and `messages`, and on the other
   [message rules](#messages-and-errors) the schema leaves open.
 - **Every page has its title, and keys line up with their texts.** The same check fails on a page the SPA renders
-  without the [`title`](#common-response-envelope) it should have, and on a list
-  of keys that is not as long as its list of texts.
+  without the [`title`](#common-response-envelope) it should have, on a
+  page that sets `titleFromMessages` when its title is not the text of
+  `messages`, and on a list of keys that is not as long as its list of texts.
 - **Every SPA-rendered alias must be exercised.** The check also fails when an
   alias listed in [`spa-page-aliases.json`](../../packages/contract/schema/spa-page-aliases.json), the
   aliases the provider renders in the SPA, never appears as `handoff: "spa"`

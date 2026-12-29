@@ -427,6 +427,10 @@
     "titleArgs": {
       "$ref": "#/$defs/messageArgs"
     },
+    "titleFromMessages": {
+      "type": "boolean",
+      "description": "True when the title is the text of messages, on an info page that has no heading of its own. Show the title and skip messages, or the user reads the same text twice."
+    },
     "frontChannelLogout": {
       "type": "array",
       "items": {
@@ -540,6 +544,9 @@
     ],
     "titleArgs": [
       "titleKey"
+    ],
+    "titleFromMessages": [
+      "title"
     ],
     "finalConfirmationKey": [
       "finalConfirmation"

@@ -89,9 +89,8 @@ function busy() {
 
 /** The texts of a page's general messages, its errors or everything else, unless the heading already says them. */
 function messageTexts(page, errors) {
-  const messages = page.messages || [];
-  if (page.page === "info" && messages.map(({ text }) => text).join(" ") === page.title) return [];
-  return messages.filter(({ type }) => (type === "error") === errors).map(({ text }) => text);
+  if (page.titleFromMessages) return [];
+  return (page.messages || []).filter(({ type }) => (type === "error") === errors).map(({ text }) => text);
 }
 
 function renderErrors(payload) {

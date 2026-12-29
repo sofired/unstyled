@@ -105,6 +105,8 @@ function textFailures(payload) {
   // An info page without a message has no heading in Keycloak's theme either.
   const untitled = payload.page === "unavailable" || (payload.page === "info" && payload.messages.length === 0);
   if (payload.handoff === "spa" && !untitled && !payload.title) failures.push("/ has no title");
+  const fromMessages = payload.page === "info" && payload.messages.map(({ text }) => text).join(" ") === payload.title;
+  if (payload.titleFromMessages && !fromMessages) failures.push("/titleFromMessages is set, but the title is not the text of messages");
   for (const name of ["requiredActions", "consequences"]) {
     const keys = payload[`${name}Keys`];
     if (keys && keys.length !== payload[name].length) failures.push(`/${name}Keys does not have one entry for each of ${name}`);
