@@ -117,7 +117,8 @@ final class JsonBasicPageBuilder {
 
         List<Map<String, Object>> fields = new ArrayList<>();
         if (context.attributes().get("profile") instanceof AbstractUserProfileBean profile) {
-            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::text);
+            JsonUserProfileFields profileFields = new JsonUserProfileFields(
+                support::text, JsonLocaleBlock.language(context.attributes().get(JsonLocaleBlock.ATTRIBUTE)));
             fields.addAll(profileFields.fields(profile));
             List<Map<String, Object>> groups = profileFields.groups(profile);
             if (!groups.isEmpty()) {
@@ -242,7 +243,8 @@ final class JsonBasicPageBuilder {
         Object bean = context.attributes().get("profile");
         List<Map<String, Object>> fields = new ArrayList<>();
         if (bean instanceof AbstractUserProfileBean profile) {
-            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::text);
+            JsonUserProfileFields profileFields = new JsonUserProfileFields(
+                support::text, JsonLocaleBlock.language(context.attributes().get(JsonLocaleBlock.ATTRIBUTE)));
             fields.addAll(profileFields.fields(profile));
             List<Map<String, Object>> groups = profileFields.groups(profile);
             if (!groups.isEmpty()) {

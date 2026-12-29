@@ -9,12 +9,14 @@ import {
   authQuery,
   contractFormData,
   createTestUser,
+  deleteUserByUsername,
   executeActionsLink,
   lines,
   mailedLink,
   realmAdminApi,
   runCleanups,
   useMailCatcher,
+  userByUsername,
   type RealmPatch,
 } from "./helpers.js";
 import { assertValidLoginPayload, errorTexts } from "./contract.js";
@@ -353,6 +355,33 @@ test.describe("Locale (JSON client)", () => {
       },
       { defaultLocale: "de" },
     );
+  });
+
+  test("registration sends the page's language in a hidden field, and Keycloak saves it for the user", async () => {
+    await withTwoLocales(async () => {
+      const username = `reg-locale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const german = await client("de");
+      try {
+        const register = await page(german.get(`/realms/${REALM}/protocol/openid-connect/registrations?${authQuery()}`));
+        expect(register.page).toBe("register");
+        const field = (register.form.fields as Array<{ name: string }>).find(({ name }) => name === "locale");
+        expect(field).toMatchObject({ type: "hidden", value: "de" });
+
+        const input = {
+          username,
+          password: "Register-pass-1",
+          "password-confirm": "Register-pass-1",
+          email: `${username}@example.com`,
+          firstName: "Erika",
+          lastName: "Muster",
+        };
+        const done = await (await german.post(register.actionUrl, { form: contractFormData(register, input) })).json();
+        expect(new URL(done.redirect).searchParams.get("code"), JSON.stringify(done)).toBeTruthy();
+        expect((await userByUsername(username)).attributes?.locale).toEqual(["de"]);
+      } finally {
+        await runCleanups([() => german.dispose(), () => deleteUserByUsername(username)], "the registration locale test");
+      }
+    });
   });
 
   test("ui_locales takes the first language of its list the realm has", async () => {

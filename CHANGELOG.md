@@ -40,7 +40,8 @@ release may change settings and defaults, and its release notes say what
   or field does, match on `page`, field names and `submitName`, never on label
   text. When the realm has internationalization
   enabled, a [`locale`](docs/contracts/json-login-v1.md#locale) block names the
-  page's language and the ones the user can switch to.
+  page's language and the ones the user can switch to, and registering saves the
+  page's language as the user's.
 - **Browser hand-off.** When a browser opens a login page, or a realm's logout
   endpoint, Keycloak answers `303` to your login SPA and passes the page's path
   in the `flow` query parameter. Set the SPA's address before first use
