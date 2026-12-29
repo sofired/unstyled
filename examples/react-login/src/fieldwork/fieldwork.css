@@ -170,6 +170,8 @@ button.primary[aria-busy="true"] { opacity: 1; }
 .fieldwork-registration .fieldwork-main { --form-width: 36rem; }
 .fieldwork-registration .fieldwork-main h1, .fieldwork-registration .field { margin-bottom: var(--registration-gap); }
 .registration-panel { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+/* The English legends and "Required" markers keep their own direction on a
+   right-to-left page, so their outer margins are the same on both sides. */
 .registration-panel legend {
   margin-block-end: calc(var(--registration-gap) - 0.25rem);
   margin-inline: -0.5rem;
