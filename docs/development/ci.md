@@ -10,8 +10,8 @@ comment together.
 ## Pull request checks
 
 [`ci.yml`](../../.github/workflows/ci.yml) runs on every pull request, against
-the result of merging it into `main`, and on every push to `main`. The `main`
-ruleset requires `unit`, `versions` and `CI result`:
+the result of merging it into `main`, and on every push to `main`. A pull
+request can't merge until `unit`, `versions` and `CI result` pass:
 
 - **`unit`** runs:
   - the type checks and tests of every npm workspace, and the builds of the

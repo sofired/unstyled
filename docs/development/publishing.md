@@ -87,8 +87,13 @@ repository is renamed, update that URL before turning provenance on.
 Nothing public exists until the GitHub release's last step. A red gate creates
 nothing. A failed upload or publish deletes its draft (the tag stays), so a
 re-run starts clean. A run fails before creating anything when the tag has a
-release already, draft or not (delete it to publish again), or when the tag no
-longer points at the commit the run tested.
+release already, draft or not, or when the tag no longer points at the commit
+the run tested. Delete a leftover draft to publish again.
+
+A published release can't be replaced. The repository has immutable releases
+on, so the release's files and tag can't change, and deleting the release
+doesn't free its tag name. To fix a bad release, publish a new version. The
+title, the notes and the prerelease mark can still be edited.
 
 Every release is a prerelease. Promoting one to a full release is a manual
 step on the release page.
@@ -97,9 +102,10 @@ step on the release page.
 
 Before the first release that publishes to npm:
 
-1. **Protect the tags.** Add a tag ruleset that restricts who can create or
-   update `v*` tags. The environment's tag rule below is only as strong as
-   this ruleset.
+1. **Protect the tags and releases.** Add a tag ruleset that restricts who can
+   create, update or delete `v*` tags. The environment's tag rule below is only
+   as strong as this ruleset. Then turn on immutable releases in the
+   repository's **Settings**.
 2. **Create the `npm` environment** (repository **Settings**,
    **Environments**). Limit its deployments to tags matching `v*`, and add
    yourself as a required reviewer. On a project with one maintainer, leave
