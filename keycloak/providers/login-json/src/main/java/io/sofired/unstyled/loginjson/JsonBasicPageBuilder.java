@@ -20,6 +20,9 @@ import org.keycloak.forms.login.freemarker.model.WebAuthnAuthenticatorsBean;
 import org.keycloak.forms.login.freemarker.model.X509ConfirmBean;
 
 final class JsonBasicPageBuilder {
+    /** The attribute an info or registration page's heading comes from, when set: a message key or plain text. */
+    private static final String MESSAGE_HEADER = "messageHeader";
+
     private final JsonProviderContext context;
     private final JsonContractSupport support;
 
@@ -30,6 +33,7 @@ final class JsonBasicPageBuilder {
 
     Map<String, Object> buildLoginDetails(LoginFormsPages page) {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message(page == LoginFormsPages.LOGIN_PASSWORD ? "doLogIn" : "loginAccountTitle"));
 
         Map<String, Object> capabilities = new LinkedHashMap<>();
         capabilities.put("registrationAllowed", context.realm() != null && context.realm().isRegistrationAllowed());
@@ -46,25 +50,25 @@ final class JsonBasicPageBuilder {
         // no passkey there, so neither does the contract.
         Map<String, Object> passkey = page == LoginFormsPages.LOGIN_PASSWORD ? null
             : JsonWebAuthnOptions.passkey(context.attributes(), context.findAttributeValue(WebAuthnAuthenticatorsBean.class),
-                support.resolveText("${webauthn-doAuthenticate}"));
+                support.message("webauthn-doAuthenticate"));
         if (page != LoginFormsPages.LOGIN_PASSWORD) {
             fields.add(JsonContractSupport.formField(
                 "username",
                 "text",
-                support.resolveText(context.realm() != null && context.realm().isLoginWithEmailAllowed() ? "${usernameOrEmail}" : "${username}"),
+                support.usernameLabel(),
                 true,
                 passkey != null ? "username webauthn" : "username",
                 support.firstFormValue("username")
             ));
         }
         if (page != LoginFormsPages.LOGIN_USERNAME) {
-            fields.add(JsonContractSupport.formField("password", "password", support.resolveText("${password}"), true, "current-password", null));
+            fields.add(support.passwordField("password", "password", "current-password"));
         }
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", fields);
-        form.put("submitLabel", support.resolveText("${doLogIn}"));
+        support.message("doLogIn").putIn(form, "submitLabel");
         details.put("form", form);
         if (passkey != null) {
             details.put("passkey", passkey);
@@ -99,6 +103,8 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildRegisterDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        String header = stringAttribute(MESSAGE_HEADER);
+        JsonContractSupport.putTitle(details, support.message(header != null ? header : "registerTitle"));
         details.put("links", support.signInLinks(false));
         boolean emailAsUsername = context.realm() != null && context.realm().isRegistrationEmailAsUsername();
         boolean passwordRequired = context.attributes().containsKey("passwordRequired");
@@ -111,7 +117,7 @@ final class JsonBasicPageBuilder {
 
         List<Map<String, Object>> fields = new ArrayList<>();
         if (context.attributes().get("profile") instanceof AbstractUserProfileBean profile) {
-            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::resolveText);
+            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::text);
             fields.addAll(profileFields.fields(profile));
             List<Map<String, Object>> groups = profileFields.groups(profile);
             if (!groups.isEmpty()) {
@@ -124,8 +130,8 @@ final class JsonBasicPageBuilder {
 
         if (passwordRequired) {
             List<Map<String, Object>> passwords = List.of(
-                JsonContractSupport.formField("password", "password", support.resolveText("${password}"), true, "new-password", null),
-                JsonContractSupport.formField("password-confirm", "password", support.resolveText("${passwordConfirm}"), true, "new-password", null)
+                support.passwordField("password", "password", "new-password"),
+                support.passwordField("password-confirm", "passwordConfirm", "new-password")
             );
             // As register.ftl: just under the username, or the email when it is
             // the username. Keycloak's template drops the passwords entirely
@@ -144,11 +150,11 @@ final class JsonBasicPageBuilder {
 
         if (context.attributes().containsKey("termsAcceptanceRequired")) {
             Map<String, Object> terms = new LinkedHashMap<>();
-            terms.put("title", support.resolveText("${termsTitle}"));
-            terms.put("text", support.resolveText("${termsText}"));
+            support.message("termsTitle").putIn(terms, "title");
+            support.message("termsText").putIn(terms, "text");
             details.put("terms", terms);
             fields.add(JsonContractSupport.formField(
-                "termsAccepted", "checkbox", support.resolveText("${acceptTerms}"), true, null, "on"
+                "termsAccepted", "checkbox", support.message("acceptTerms"), true, null, "on"
             ));
         }
         if (context.attributes().containsKey("recaptchaRequired")) {
@@ -158,7 +164,7 @@ final class JsonBasicPageBuilder {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", fields);
-        form.put("submitLabel", support.resolveText("${doRegister}"));
+        support.message("doRegister").putIn(form, "submitLabel");
         details.put("form", form);
 
         if (context.formData() != null && !context.formData().isEmpty()) {
@@ -170,17 +176,18 @@ final class JsonBasicPageBuilder {
 
     Map<String, Object> buildResetPasswordDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("emailForgotTitle"));
         details.put("links", support.signInLinks(false));
         AuthenticationContextBean authContext = context.findAttributeValue(AuthenticationContextBean.class);
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         form.put("fields", List.of(
             JsonContractSupport.formField(
                 "username",
                 "text",
-                support.resolveText(context.realm() != null && context.realm().isLoginWithEmailAllowed() ? "${usernameOrEmail}" : "${username}"),
+                support.usernameLabel(),
                 true,
                 "username",
                 JsonContractSupport.firstNonBlank(
@@ -226,11 +233,16 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildUserProfileDetails(LoginFormsPages page) {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", page.name());
+        JsonContractSupport.putTitle(details, support.message(switch (page) {
+            case UPDATE_EMAIL -> "updateEmailTitle";
+            case IDP_REVIEW_USER_PROFILE -> "loginIdpReviewProfileTitle";
+            default -> "loginProfileTitle";
+        }));
 
         Object bean = context.attributes().get("profile");
         List<Map<String, Object>> fields = new ArrayList<>();
         if (bean instanceof AbstractUserProfileBean profile) {
-            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::resolveText);
+            JsonUserProfileFields profileFields = new JsonUserProfileFields(support::text);
             fields.addAll(profileFields.fields(profile));
             List<Map<String, Object>> groups = profileFields.groups(profile);
             if (!groups.isEmpty()) {
@@ -241,22 +253,18 @@ final class JsonBasicPageBuilder {
             details.put("handoff", "browser");
         }
         if (page == LoginFormsPages.UPDATE_EMAIL) {
-            Map<String, Object> logoutSessions = JsonContractSupport.formField(
-                "logout-sessions", "checkbox", support.resolveText("${logoutOtherSessions}"), false, null, "on"
-            );
-            logoutSessions.put("checked", true);
-            fields.add(logoutSessions);
+            fields.add(support.logoutSessionsField());
         }
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         // Labels from the realm's messages, like the attribute labels.
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         form.put("fields", fields);
         details.put("form", form);
 
         if (page != LoginFormsPages.IDP_REVIEW_USER_PROFILE && context.attributes().containsKey("isAppInitiatedAction")) {
-            details.put("secondaryActions", List.of(secondaryAction("cancel-aia", "true", support.resolveText("${doCancel}"))));
+            details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel-aia", "true", support.message("doCancel"))));
         }
         return details;
     }
@@ -268,24 +276,20 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildUpdatePasswordDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
-
-        Map<String, Object> logoutSessions = JsonContractSupport.formField(
-            "logout-sessions", "checkbox", support.resolveText("${logoutOtherSessions}"), false, null, "on"
-        );
-        logoutSessions.put("checked", true);
+        JsonContractSupport.putTitle(details, support.message("updatePasswordTitle"));
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         form.put("fields", List.of(
-            JsonContractSupport.formField("password-new", "password", support.resolveText("${passwordNew}"), true, "new-password", null),
-            JsonContractSupport.formField("password-confirm", "password", support.resolveText("${passwordConfirm}"), true, "new-password", null),
-            logoutSessions
+            support.passwordField("password-new", "passwordNew", "new-password"),
+            support.passwordField("password-confirm", "passwordConfirm", "new-password"),
+            support.logoutSessionsField()
         ));
         details.put("form", form);
 
         if (context.attributes().containsKey("isAppInitiatedAction")) {
-            details.put("secondaryActions", List.of(secondaryAction("cancel-aia", "true", support.resolveText("${doCancel}"))));
+            details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel-aia", "true", support.message("doCancel"))));
         }
         return details;
     }
@@ -299,6 +303,7 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildOAuthGrantDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("oauthGrantTitle", consentClientName()));
         OAuthGrantBean oauth = context.findAttributeValue(OAuthGrantBean.class);
         UrlBean url = context.findAttributeValue(UrlBean.class);
 
@@ -315,7 +320,7 @@ final class JsonBasicPageBuilder {
             if (oauth.getClientScopesRequested() != null) {
                 for (OAuthGrantBean.ClientScopeEntry scope : oauth.getClientScopesRequested()) {
                     Map<String, Object> entry = new LinkedHashMap<>();
-                    entry.put("consentScreenText", support.resolveText(scope.getConsentScreenText()));
+                    support.text(scope.getConsentScreenText()).putIn(entry, "consentScreenText");
                     // Keycloak 26.7 and later name the scope-parameter accessor differently; the contract keeps one name.
                     String parameter = KeycloakCompat.scopeParameter(scope);
                     if (parameter != null) {
@@ -338,12 +343,12 @@ final class JsonBasicPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doYes}"));
+        support.message("doYes").putIn(form, "submitLabel");
         form.put("submitName", "accept");
         form.put("submitValue", "Yes");
         form.put("fields", fields);
         details.put("form", form);
-        details.put("secondaryActions", List.of(secondaryAction("cancel", "No", support.resolveText("${doNo}"))));
+        details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel", "No", support.message("doNo"))));
         return details;
     }
 
@@ -371,7 +376,7 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildX509ConfirmDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.X509_CONFIRM.name());
-        details.put("title", support.resolveText("${doLogIn}"));
+        JsonContractSupport.putTitle(details, support.message("doLogIn"));
 
         Map<String, String> data = context.attributes().get("x509") instanceof X509ConfirmBean bean && bean.getFormData() != null
             ? bean.getFormData()
@@ -391,29 +396,19 @@ final class JsonBasicPageBuilder {
         }
         details.put("x509", x509);
 
-        String proceed = support.resolveText("${doContinue}");
+        MessageText proceed = support.message("doContinue");
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of());
-        form.put("submitLabel", proceed);
+        proceed.putIn(form, "submitLabel");
         form.put("submitName", "login");
-        form.put("submitValue", proceed);
+        form.put("submitValue", proceed.text());
         details.put("form", form);
         if (offersUser) {
-            String ignore = support.resolveText("${doIgnore}");
-            details.put("secondaryActions", List.of(secondaryAction("cancel", ignore, ignore)));
+            MessageText ignore = support.message("doIgnore");
+            details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel", ignore.text(), ignore)));
         }
         return details;
-    }
-
-    /** A secondary submit button: {@code name=value} posted with the form. */
-    private static Map<String, Object> secondaryAction(String name, String value, String label) {
-        Map<String, Object> action = new LinkedHashMap<>();
-        action.put("name", name);
-        action.put("type", "submit");
-        action.put("label", label);
-        action.put("value", value);
-        return action;
     }
 
     /**
@@ -424,6 +419,7 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildLogoutConfirmDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("logoutConfirmTitle"));
         LogoutConfirmBean logoutConfirm = context.findAttributeValue(LogoutConfirmBean.class);
         UrlBean url = context.findAttributeValue(UrlBean.class);
 
@@ -442,7 +438,7 @@ final class JsonBasicPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doLogout}"));
+        support.message("doLogout").putIn(form, "submitLabel");
         form.put("submitName", "confirmLogout");
         form.put("submitValue", "Log out");
         form.put("fields", fields);
@@ -460,10 +456,15 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildInfoDetails(LoginFormsPages page) {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.INFO.name());
+        // Without a header, the page's title is its message, which the provider adds.
+        String header = stringAttribute(MESSAGE_HEADER);
+        if (header != null) {
+            JsonContractSupport.putTitle(details, support.message(header));
+        }
 
-        List<String> requiredActions = requiredActionLabels();
+        List<MessageText> requiredActions = requiredActionLabels();
         if (!requiredActions.isEmpty()) {
-            details.put("requiredActions", requiredActions);
+            JsonContractSupport.putTexts(details, "requiredActions", requiredActions);
         }
 
         List<Map<String, Object>> links = new ArrayList<>();
@@ -493,6 +494,7 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildErrorDetails(LoginFormsPages page) {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", page.name());
+        JsonContractSupport.putTitle(details, support.message("errorTitle"));
 
         List<Map<String, Object>> links = new ArrayList<>();
         String clientBase = clientBaseUrl();
@@ -522,6 +524,7 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildExpiredDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_PAGE_EXPIRED.name());
+        JsonContractSupport.putTitle(details, support.message("pageExpiredTitle"));
 
         UrlBean url = context.attributes().get("url") instanceof UrlBean bean ? bean : null;
         String restart = url != null ? blankToNull(url.getLoginRestartFlowUrl()) : null;
@@ -549,10 +552,11 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildVerifyEmailDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_VERIFY_EMAIL.name());
+        JsonContractSupport.putTitle(details, support.message("emailVerifyTitle"));
         String email = stringAttribute(VERIFY_EMAIL_ADDRESS);
         if (email != null) {
             details.put("email", email);
-            details.put("instruction", support.formatMessage("emailVerifyInstruction1", email));
+            support.message("emailVerifyInstruction1", email).putIn(details, "instruction");
         }
 
         List<Map<String, Object>> links = new ArrayList<>();
@@ -569,16 +573,25 @@ final class JsonBasicPageBuilder {
     /** The attribute the provider stores the verify-email address under (Keycloak's template reads {@code user.email}). */
     static final String VERIFY_EMAIL_ADDRESS = "unstyledVerifyEmailAddress";
 
-    private List<String> requiredActionLabels() {
-        List<String> labels = new ArrayList<>();
+    private List<MessageText> requiredActionLabels() {
+        List<MessageText> labels = new ArrayList<>();
         if (context.attributes().get("requiredActions") instanceof Iterable<?> actions) {
             for (Object action : actions) {
                 if (action != null) {
-                    labels.add(support.resolveText("${requiredAction." + action + "}"));
+                    labels.add(support.message("requiredAction." + action));
                 }
             }
         }
         return labels;
+    }
+
+    /** The client as the consent page names it: its display name, else its ID. */
+    private String consentClientName() {
+        if (context.client() == null) {
+            return null;
+        }
+        String name = blankToNull(context.client().getName());
+        return name != null ? support.text(name).text() : context.client().getClientId();
     }
 
     private String clientBaseUrl() {
@@ -608,6 +621,7 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildDeviceVerifyUserCodeDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_OAUTH2_DEVICE_VERIFY_USER_CODE.name());
+        JsonContractSupport.putTitle(details, support.message("oauth2DeviceVerificationTitle"));
         String action = context.attributes().get("url") instanceof UrlBean url ? blankToNull(url.getOauth2DeviceVerificationAction()) : null;
         if (action == null) {
             details.put("handoff", "browser");
@@ -618,9 +632,9 @@ final class JsonBasicPageBuilder {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "GET");
         form.put("fields", List.of(JsonContractSupport.formField(
-            "user_code", "text", support.resolveText("${verifyOAuth2DeviceUserCode}"), true, "off", null
+            "user_code", "text", support.message("verifyOAuth2DeviceUserCode"), true, "off", null
         )));
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         details.put("form", form);
         return details;
     }
@@ -642,11 +656,11 @@ final class JsonBasicPageBuilder {
         code.put("success", bean.isSuccess());
         if (bean.isSuccess()) {
             code.put("code", bean.getCode());
-            details.put("title", support.resolveText("${codeSuccessTitle}"));
-            details.put("instruction", support.resolveText("${copyCodeInstruction}"));
+            JsonContractSupport.putTitle(details, support.message("codeSuccessTitle"));
+            support.message("copyCodeInstruction").putIn(details, "instruction");
         } else {
             code.put("error", bean.getError());
-            details.put("title", support.formatMessage("codeErrorTitle", bean.getError()));
+            JsonContractSupport.putTitle(details, support.message("codeErrorTitle", bean.getError()));
         }
         details.put("code", code);
         details.put("links", List.of());
@@ -667,8 +681,8 @@ final class JsonBasicPageBuilder {
             details.put("handoff", "browser");
             return details;
         }
-        details.put("title", support.resolveText("${frontchannel-logout.title}"));
-        details.put("instruction", support.resolveText("${frontchannel-logout.message}"));
+        JsonContractSupport.putTitle(details, support.message("frontchannel-logout.title"));
+        support.message("frontchannel-logout.message").putIn(details, "instruction");
         List<Map<String, Object>> clients = new ArrayList<>();
         if (bean.getClients() != null) {
             bean.getClients().forEach(client -> {
@@ -707,10 +721,10 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildIdpLinkConfirmDetails() {
         Map<String, Object> details = brokerPage(LoginFormsPages.LOGIN_IDP_LINK_CONFIRM);
         String displayName = stringAttribute(IDP_DISPLAY_NAME);
-        details.put("title", support.resolveText("${confirmLinkIdpTitle}"));
-        details.put("form", submitActionForm(support.formatMessage("confirmLinkIdpContinue", displayName), "linkAccount"));
+        JsonContractSupport.putTitle(details, support.message("confirmLinkIdpTitle"));
+        details.put("form", submitActionForm(support.message("confirmLinkIdpContinue", displayName), "linkAccount"));
         details.put("secondaryActions", List.of(
-            secondaryAction(SUBMIT_ACTION, "updateProfile", support.resolveText("${confirmLinkIdpReviewProfile}"))
+            JsonContractSupport.secondaryAction(SUBMIT_ACTION, "updateProfile", support.message("confirmLinkIdpReviewProfile"))
         ));
         return details;
     }
@@ -724,8 +738,8 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildIdpLinkOverrideDetails() {
         Map<String, Object> details = brokerPage(LoginFormsPages.LOGIN_IDP_LINK_CONFIRM_OVERRIDE);
         String displayName = stringAttribute(IDP_DISPLAY_NAME);
-        details.put("title", support.resolveText("${confirmOverrideIdpTitle}"));
-        details.put("form", submitActionForm(support.formatMessage("confirmOverrideIdpContinue", displayName), "confirmOverride"));
+        JsonContractSupport.putTitle(details, support.message("confirmOverrideIdpTitle"));
+        details.put("form", submitActionForm(support.message("confirmOverrideIdpContinue", displayName), "confirmOverride"));
         List<Map<String, Object>> links = new ArrayList<>();
         UrlBean url = context.attributes().get("url") instanceof UrlBean bean ? bean : null;
         String restart = url != null ? blankToNull(url.getLoginRestartFlowUrl()) : null;
@@ -750,9 +764,9 @@ final class JsonBasicPageBuilder {
     Map<String, Object> buildIdpLinkEmailDetails() {
         Map<String, Object> details = brokerPage(LoginFormsPages.LOGIN_IDP_LINK_EMAIL);
         String displayName = stringAttribute(IDP_DISPLAY_NAME);
-        details.put("title", support.formatMessage("emailLinkIdpTitle", displayName));
+        JsonContractSupport.putTitle(details, support.message("emailLinkIdpTitle", displayName));
         if (context.attributes().get(BROKER_CONTEXT) instanceof BrokeredIdentityContext broker) {
-            details.put("instruction", support.formatMessage("emailLinkIdp1", displayName, broker.getUsername(), realmDisplayName()));
+            support.message("emailLinkIdp1", displayName, broker.getUsername(), realmDisplayName()).putIn(details, "instruction");
         }
         List<Map<String, Object>> links = new ArrayList<>();
         if (context.actionUri() != null) {
@@ -792,10 +806,10 @@ final class JsonBasicPageBuilder {
     }
 
     /** A form with no fields, submitted by a button that posts {@code submitAction=value}. */
-    private static Map<String, Object> submitActionForm(String label, String value) {
+    private static Map<String, Object> submitActionForm(MessageText label, String value) {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", label);
+        label.putIn(form, "submitLabel");
         form.put("submitName", SUBMIT_ACTION);
         form.put("submitValue", value);
         form.put("fields", List.of());
@@ -818,22 +832,22 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildTermsDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
-        details.put("title", support.resolveText("${termsTitle}"));
+        JsonContractSupport.putTitle(details, support.message("termsTitle"));
         Map<String, Object> terms = new LinkedHashMap<>();
-        terms.put("title", support.resolveText("${termsTitle}"));
-        terms.put("text", support.resolveText("${termsText}"));
+        support.message("termsTitle").putIn(terms, "title");
+        support.message("termsText").putIn(terms, "text");
         details.put("terms", terms);
 
-        String accept = support.resolveText("${doAccept}");
+        MessageText accept = support.message("doAccept");
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of());
-        form.put("submitLabel", accept);
+        accept.putIn(form, "submitLabel");
         form.put("submitName", "accept");
-        form.put("submitValue", accept);
+        form.put("submitValue", accept.text());
         details.put("form", form);
-        String decline = support.resolveText("${doDecline}");
-        details.put("secondaryActions", List.of(secondaryAction("cancel", decline, decline)));
+        MessageText decline = support.message("doDecline");
+        details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel", decline.text(), decline)));
         return details;
     }
 
@@ -849,19 +863,19 @@ final class JsonBasicPageBuilder {
         if (label != null) {
             details.put("credentialLabel", label);
         }
-        details.put("title", support.formatMessage("deleteCredentialTitle", label == null ? "" : label));
-        details.put("instruction", support.formatMessage("deleteCredentialMessage", label == null ? "" : label));
+        JsonContractSupport.putTitle(details, support.message("deleteCredentialTitle", label == null ? "" : label));
+        support.message("deleteCredentialMessage", label == null ? "" : label).putIn(details, "instruction");
 
-        String confirm = support.resolveText("${doConfirmDelete}");
+        MessageText confirm = support.message("doConfirmDelete");
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of());
-        form.put("submitLabel", confirm);
+        confirm.putIn(form, "submitLabel");
         form.put("submitName", "accept");
-        form.put("submitValue", confirm);
+        form.put("submitValue", confirm.text());
         details.put("form", form);
-        String cancel = support.resolveText("${doCancel}");
-        details.put("secondaryActions", List.of(secondaryAction("cancel-aia", cancel, cancel)));
+        MessageText cancel = support.message("doCancel");
+        details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel-aia", cancel.text(), cancel)));
         return details;
     }
 
@@ -873,13 +887,13 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildDeleteAccountDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
-        details.put("title", support.resolveText("${deleteAccountConfirm}"));
-        details.put("instruction", support.resolveText("${irreversibleAction}"));
-        details.put("consequences", List.of(
-            support.resolveText("${loggingOutImmediately}"),
-            support.resolveText("${errasingData}")
+        JsonContractSupport.putTitle(details, support.message("deleteAccountConfirm"));
+        support.message("irreversibleAction").putIn(details, "instruction");
+        JsonContractSupport.putTexts(details, "consequences", List.of(
+            support.message("loggingOutImmediately"),
+            support.message("errasingData")
         ));
-        details.put("finalConfirmation", support.resolveText("${finalDeletionConfirmation}"));
+        support.message("finalDeletionConfirmation").putIn(details, "finalConfirmation");
 
         // No submitName: the template's confirm button has no name, and
         // DeleteAccount.processAction reads no form field, so an empty POST
@@ -887,11 +901,11 @@ final class JsonBasicPageBuilder {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of());
-        form.put("submitLabel", support.resolveText("${doConfirmDelete}"));
+        support.message("doConfirmDelete").putIn(form, "submitLabel");
         details.put("form", form);
         if (Boolean.TRUE.equals(context.attributes().get("triggered_from_aia"))) {
-            String cancel = support.resolveText("${doCancel}");
-            details.put("secondaryActions", List.of(secondaryAction("cancel-aia", "true", cancel)));
+            MessageText cancel = support.message("doCancel");
+            details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel-aia", "true", cancel)));
         }
         return details;
     }
@@ -919,19 +933,21 @@ final class JsonBasicPageBuilder {
         }
         Map<String, Object> provider = new LinkedHashMap<>();
         provider.put("alias", alias);
-        provider.put("displayName", JsonContractSupport.firstNonBlank(stringAttribute(IDP_DISPLAY_NAME), alias));
+        String displayName = JsonContractSupport.firstNonBlank(stringAttribute(IDP_DISPLAY_NAME), alias);
+        provider.put("displayName", displayName);
         details.put("identityProvider", provider);
+        JsonContractSupport.putTitle(details, support.message("linkIdpActionTitle", displayName));
 
-        String proceed = support.resolveText("${doContinue}");
+        MessageText proceed = support.message("doContinue");
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of());
-        form.put("submitLabel", proceed);
+        proceed.putIn(form, "submitLabel");
         form.put("submitName", "continue");
-        form.put("submitValue", proceed);
+        form.put("submitValue", proceed.text());
         details.put("form", form);
-        String cancel = support.resolveText("${doCancel}");
-        details.put("secondaryActions", List.of(secondaryAction("cancel-aia", cancel, cancel)));
+        MessageText cancel = support.message("doCancel");
+        details.put("secondaryActions", List.of(JsonContractSupport.secondaryAction("cancel-aia", cancel.text(), cancel)));
         return details;
     }
 
@@ -950,8 +966,8 @@ final class JsonBasicPageBuilder {
             details.put("handoff", "browser");
             return details;
         }
-        String title = support.resolveText("${organization.select}");
-        details.put("title", title);
+        MessageText title = support.message("organization.select");
+        JsonContractSupport.putTitle(details, title);
         List<Map<String, Object>> organizations = new ArrayList<>();
         List<Map<String, Object>> options = new ArrayList<>();
         for (org.keycloak.forms.login.freemarker.model.OrganizationBean organization : user.getOrganizations()) {
@@ -972,7 +988,7 @@ final class JsonBasicPageBuilder {
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
         form.put("fields", List.of(field));
-        form.put("submitLabel", support.resolveText("${doContinue}"));
+        support.message("doContinue").putIn(form, "submitLabel");
         details.put("form", form);
         return details;
     }
@@ -984,6 +1000,7 @@ final class JsonBasicPageBuilder {
      */
     Map<String, Object> buildSamlPostFormDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("saml.post-form.title"));
 
         // Keycloak builds this bean inside the HTML render path we bypass, from
         // the form data (SAMLResponse/SAMLRequest/RelayState/url), so rebuild

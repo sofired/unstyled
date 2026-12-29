@@ -142,7 +142,9 @@ lists every field. Read it in this order:
    `"browser"`: send the browser to `browserUrl`, or show `messages` when
    there is none. See [SPA hand-off](contracts/json-login-v1.md#spa-hand-off).
 4. **`messages` and `fieldErrors`**: see [Errors](#errors).
-5. **The page's content**: `form`, `links`, and the page-specific blocks.
+5. **The page's content**: `title` for the heading, then `form`, `links`, and
+   the page-specific blocks. On an `info` page the title can be the message
+   itself; [show it once](contracts/json-login-v1.md#a-title-that-repeats-the-message).
 
 **Forms.** `form.fields` is the whole form. Render each `Field` by its `type`
 (`text`, `password`, `hidden`, `checkbox`, `select`, `radio` and so on; see
@@ -167,6 +169,12 @@ Submit a form as follows:
   `application/x-www-form-urlencoded`.
 - Submit one request at a time. A second POST with the same `session_code`
   races the first.
+
+**Your own wording.** Titles, labels and button texts come ready to show, in
+the user's language. To write your own, match on the message key beside it
+(`titleKey`, `labelKey`, `submitLabelKey`) together with `page`, and fall back
+to the text for a key you don't know. See
+[Message keys for labels and titles](contracts/json-login-v1.md#message-keys-for-labels-and-titles).
 
 **Pages without a form.** The result pages and a few steps (`verify-email`, the
 identity-provider linking mail page) continue through `links`:
@@ -422,7 +430,7 @@ The [React example](../examples/react-login/README.md) shows it in use.
 ## Locale and accessibility
 
 **Locale: Keycloak picks the language; the payload reports it.** The texts in a
-payload (labels, messages, field errors, link labels) are Keycloak's own resolved
+payload (titles, labels, messages, field errors, link labels) are Keycloak's own resolved
 strings, in the language Keycloak picked for the page. When the realm has
 internationalization enabled, the payload's `locale` block names that language
 and lists the realm's locales with a URL that switches to each. Your SPA:

@@ -5,6 +5,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -374,7 +376,7 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
             Response json = buildJsonResponse(page, pageAlias, form, spaRenderable);
             return json.getEntity() instanceof Map<?, ?> payload && "spa".equals(payload.get("handoff"));
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -701,7 +703,10 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
     }
 
     private Response buildJsonResponse(LoginFormsPages page, String pageAlias, String template, boolean spaRenderable) {
-        JsonPagePayloadBuilder builder = new JsonPagePayloadBuilder(snapshot(), message -> super.formatMessage(message));
+        Locale messageLocale = session.getContext().resolveLocale(user);
+        Properties bundle = messageBundle(messageLocale);
+        Function<FormMessage, String> formatter = message -> super.formatMessage(message, bundle, messageLocale);
+        JsonPagePayloadBuilder builder = new JsonPagePayloadBuilder(snapshot(), formatter, bundle::containsKey);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("page", pageAlias);
@@ -719,10 +724,13 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
                 withLocale.put("locale", locale);
             }
         });
-        List<PageMessages.PageMessage> pageMessages = pageMessages(messages, messageType);
+        List<PageMessages.PageMessage> pageMessages = PageMessages.read(messages, messageType, formatter, bundle::containsKey);
+        if ("info".equals(pageAlias) && !payload.containsKey("title")) {
+            PageMessages.putTitle(payload, pageMessages);
+        }
         if (carried != null) {
             FailOpen.afterAbort(BoundedLog.FILTERS, "Adding a page's saved messages", "the step renders without them", () ->
-                PageMessages.addSaved(pageMessages, pageMessages(carried.messages(), carried.type())));
+                PageMessages.addSaved(pageMessages, PageMessages.read(carried.messages(), carried.type(), formatter, bundle::containsKey)));
         }
         if (payload.get("actionUrl") instanceof String builderAction && !builderAction.isBlank()) {
             try {
@@ -813,17 +821,12 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
         return payload;
     }
 
-    /** Formats messages as Keycloak's {@code formatMessage(FormMessage)} does, loading the theme's bundle once for all of them. */
-    private List<PageMessages.PageMessage> pageMessages(List<FormMessage> messages, MessageType type) {
-        if (messages == null || messages.isEmpty()) {
-            return new ArrayList<>();
-        }
+    /** The theme's messages with the realm's own, as Keycloak's {@code formatMessage(FormMessage)} loads them; once for the page. */
+    private Properties messageBundle(Locale locale) {
         try {
-            Locale locale = session.getContext().resolveLocale(user);
-            Properties bundle = handleThemeResources(getTheme(), locale);
-            return PageMessages.read(messages, type, message -> super.formatMessage(message, bundle, locale), bundle::containsKey);
+            return handleThemeResources(getTheme(), locale);
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException("Failed to load the login theme", e);
+            throw new UncheckedIOException("Failed to load the login theme", e);
         }
     }
 

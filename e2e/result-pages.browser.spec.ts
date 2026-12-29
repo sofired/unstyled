@@ -163,6 +163,7 @@ test.describe("Verify-email and result pages (browser)", () => {
       await page.getByTestId("submit").click();
 
       await expect(page.getByTestId("status")).toHaveText("Finished: info");
+      await expect(page.getByTestId("heading")).toHaveText("Account updated");
       await expect(page.getByTestId("messages")).toHaveText("Your account has been updated.");
       await expect(page.locator('[data-testid^="link-"]')).toHaveCount(0);
     } finally {

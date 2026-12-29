@@ -32,11 +32,13 @@ release may change settings and defaults, and its release notes say what
   covers sign-in, registration and the other login steps, down to the SAML
   POST-binding page and the device grant's code-entry page. A realm that uses
   another theme is untouched.
-- **Keycloak's own messages, in the user's language.** Labels, button texts and
-  messages are Keycloak's, so they follow the realm's locale and its message
-  overrides. Each message also carries Keycloak's message `key` where it has
-  one, so your page can write its own text. Match on `page`, field names and
-  `submitName`, never on label text. When the realm has internationalization
+- **Keycloak's own messages, in the user's language.** Page titles,
+  labels, button texts and messages are Keycloak's, so they follow the realm's
+  locale and its message overrides. Each one also carries Keycloak's
+  [message key](docs/contracts/json-login-v1.md#message-keys-for-labels-and-titles)
+  where it has one, so your page can write its own text. To tell what a button
+  or field does, match on `page`, field names and `submitName`, never on label
+  text. When the realm has internationalization
   enabled, a [`locale`](docs/contracts/json-login-v1.md#locale) block names the
   page's language and the ones the user can switch to.
 - **Browser hand-off.** When a browser opens a login page, or a realm's logout

@@ -27,6 +27,8 @@ const validLogin = {
   messages: [],
   fieldErrors: {},
   detachedAuthSession: false,
+  title: "Sign in to your account",
+  titleKey: "loginAccountTitle",
   capabilities: {
     registrationAllowed: true,
     rememberMe: false,
@@ -149,6 +151,41 @@ describe("check-payloads", () => {
     });
   });
 
+  describe("the title and key rules", () => {
+    const { title: _title, titleKey: _titleKey, ...untitled } = validLogin;
+    const { form: _form, ...result } = untitled;
+    const info = { ...result, page: "info", pageId: "INFO", links: [] };
+
+    it("passes on keys beside their texts", () => {
+      const texts = { requiredActions: ["Update Password", "Custom"], requiredActionsKeys: ["requiredAction.UPDATE_PASSWORD", null] };
+      expect(run({ payloads: [{ ...validLogin, ...texts }] })).toMatchObject({ status: 0 });
+    });
+
+    it("passes on an info page without a title or a message, and on a browser hand-off without a title", () => {
+      expect(run({ payloads: [validLogin, info, { ...untitled, handoff: "browser" }] })).toMatchObject({ status: 0 });
+    });
+
+    it("passes on an unavailable page without a title", () => {
+      const unavailable = { ...result, page: "unavailable", error: "unsupported_page" };
+      expect(run({ payloads: [validLogin, unavailable] })).toMatchObject({ status: 0 });
+    });
+
+    it.each([
+      ["a page without a title", untitled, "/ has no title"],
+      ["an info page with a message and no title", { ...info, messages: [{ text: "Done.", type: "info" }] }, "/ has no title"],
+      ["a list of keys shorter than its texts", { ...validLogin, consequences: ["a", "b"], consequencesKeys: ["deletingImplies"] },
+        "/consequencesKeys does not have one entry for each of consequences"],
+      ["a key without its text", { ...untitled, titleKey: "loginAccountTitle" }, "must have property title when property titleKey is present"],
+      ["a list of keys longer than its texts", { ...validLogin, requiredActions: ["a"], requiredActionsKeys: ["one", null] },
+        "/requiredActionsKeys does not have one entry for each of requiredActions"],
+      ["arguments without a key", { ...untitled, title: "Hi", titleArgs: ["a"] }, "must have property titleKey when property titleArgs is present"],
+    ])("fails on %s", (_name, payload, failure) => {
+      const result = run({ payloads: [validLogin, payload] });
+      expect(result.status).toBe(1);
+      expect(result.output).toContain(failure);
+    });
+  });
+
   it("fails when the suite left a marker for a response body it could not record", () => {
     const result = run({
       payloads: [validLogin],
@@ -208,6 +245,8 @@ describe("check-payloads", () => {
   const errorPage = {
     contractVersion: "json-login-v1",
     page: "error",
+    title: "We are sorry...",
+    titleKey: "errorTitle",
     pageId: "ERROR",
     handoff: "spa",
     messages: [],

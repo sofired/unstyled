@@ -1200,12 +1200,30 @@ final class JsonLoginFormsProviderTest {
         throws Exception {
         Method method = target.getClass().getDeclaredMethod(methodName, parameterTypes);
         method.setAccessible(true);
+        if ("buildJsonResponse".equals(methodName)) {
+            target = withATheme((JsonLoginFormsProvider) target);
+        }
         Object result = method.invoke(target, args);
         // Every payload a test builds must carry the contract version.
         if ("buildJsonResponse".equals(methodName) && ((Response) result).getEntity() instanceof Map<?, ?> entity) {
             assertContractVersion(entity);
         }
         return result;
+    }
+
+    /** Every page loads the theme's messages: a provider the test has not stubbed gets a theme with none. */
+    private static JsonLoginFormsProvider withATheme(JsonLoginFormsProvider provider) throws Exception {
+        if (org.mockito.Mockito.mockingDetails(provider).isMock()) {
+            return provider;
+        }
+        KeycloakSession session = (KeycloakSession) getField(provider, "session");
+        if (session.theme() == null) {
+            ThemeManager themes = mock(ThemeManager.class);
+            doReturn(themes).when(session).theme();
+        }
+        JsonLoginFormsProvider spy = spy(provider);
+        stubFreeMarker(spy, "handleThemeResources", new java.util.Properties(), Theme.class, java.util.Locale.class);
+        return spy;
     }
 
     private static void assertContractVersion(Map<?, ?> entity) {
@@ -2096,7 +2114,7 @@ final class JsonLoginFormsProviderTest {
     }
 
     @Test
-    void theBundleIsLoadedOnceForAllOfAPagesMessages() throws Exception {
+    void theBundleIsLoadedAsOftenForManyMessagesAsForNone() throws Exception {
         List<Long> loads = new java.util.ArrayList<>();
         for (var own : List.of(List.<org.keycloak.models.utils.FormMessage>of(), List.of(message(null, "One."), message(null, "Two {0}.", 2)))) {
             JsonLoginFormsProvider provider = jsonPageWith(new java.util.HashMap<>(), own, ERROR);
@@ -2104,7 +2122,8 @@ final class JsonLoginFormsProviderTest {
             loads.add(org.mockito.Mockito.mockingDetails(provider).getInvocations().stream()
                 .filter(call -> "handleThemeResources".equals(call.getMethod().getName())).count());
         }
-        assertEquals(loads.get(0) + 1, loads.get(1));
+        // Once by Keycloak for the page's attributes, once for the payload.
+        assertEquals(List.of(2L, 2L), loads);
     }
 
     @Test

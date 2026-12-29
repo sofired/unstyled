@@ -107,7 +107,7 @@ test.describe("IdP linking (JSON client)", () => {
         fields: [],
       });
       expect(confirm.secondaryActions).toEqual([
-        { name: "submitAction", type: "submit", label: "Review profile", value: "updateProfile" },
+        { name: "submitAction", type: "submit", label: "Review profile", labelKey: "confirmLinkIdpReviewProfile", value: "updateProfile" },
       ]);
 
       // The resume URL (the step without session_code and execution)

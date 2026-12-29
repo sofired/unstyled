@@ -1,6 +1,7 @@
 // Validate every payload the e2e suite recorded (UNSTYLED_PAYLOAD_DIR) against the
 // full json-login-v1 schema, per-page rules included, check the contract's
-// message rules that the schema leaves open (messageFailures below), and check
+// message and title rules that the schema leaves open (messageFailures and
+// textFailures below), and check
 // that every page alias the provider hands to the SPA was exercised as handoff
 // "spa" at least once. Run after the e2e suite: `npm run check:payloads -- <dir>`.
 // A response whose body the suite could not record leaves a *.dropped marker
@@ -98,12 +99,25 @@ function messageFailures({ messages, fieldErrors, form }) {
   return failures;
 }
 
+/** The title and "Message keys" rules of the contract that a payload can break and still match the schema. */
+function textFailures(payload) {
+  const failures = [];
+  // An info page without a message has no heading in Keycloak's theme either.
+  const untitled = payload.page === "unavailable" || (payload.page === "info" && payload.messages.length === 0);
+  if (payload.handoff === "spa" && !untitled && !payload.title) failures.push("/ has no title");
+  for (const name of ["requiredActions", "consequences"]) {
+    const keys = payload[`${name}Keys`];
+    if (keys && keys.length !== payload[name].length) failures.push(`/${name}Keys does not have one entry for each of ${name}`);
+  }
+  return failures;
+}
+
 const failures = new Map();
 const spaSeen = new Map();
 for (const payload of payloads) {
   const key = payload.template ? `${payload.page} (${payload.template})` : `${payload.page} (${payload.pageId ?? "-"})`;
   const errors = validate(payload)
-    ? messageFailures(payload)
+    ? [...messageFailures(payload), ...textFailures(payload)]
     : validate.errors.map((error) => `${error.instancePath || "/"} ${error.message}`);
   if (errors.length > 0) {
     const entry = failures.get(key) ?? { count: 0, errors: new Set() };
@@ -117,7 +131,7 @@ for (const payload of payloads) {
 }
 
 let failed = false;
-console.log(`Checked ${payloads.length} recorded payloads against the json-login-v1 schema and message rules.`);
+console.log(`Checked ${payloads.length} recorded payloads against the json-login-v1 schema, message and title rules.`);
 for (const [key, { count, errors }] of failures) {
   failed = true;
   console.error(`✗ ${key}: ${count} payload(s) rejected`);

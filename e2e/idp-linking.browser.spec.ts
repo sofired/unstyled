@@ -117,7 +117,7 @@ test.describe("IdP linking (browser)", () => {
       await expect(page.getByTestId("status")).toHaveText("Rendering: idp-link-confirm");
       await page.getByTestId("submit").click();
       await expect(page.getByTestId("status")).toHaveText("Rendering: idp-link-email");
-      await expect(page.getByTestId("messages")).toContainText("Link Upstream IdP");
+      await expect(page.getByTestId("heading")).toContainText("Link Upstream IdP");
       await expect(page.getByTestId("link-resend")).toBeVisible();
       await expect(page.getByTestId("link-continue")).toBeVisible();
 

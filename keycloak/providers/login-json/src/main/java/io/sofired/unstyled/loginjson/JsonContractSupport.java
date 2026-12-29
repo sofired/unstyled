@@ -6,8 +6,10 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.keycloak.forms.login.LoginFormsProvider;
 import org.keycloak.forms.login.freemarker.model.IdentityProviderBean;
@@ -19,10 +21,13 @@ import org.keycloak.models.utils.FormMessage;
 final class JsonContractSupport {
     private final JsonProviderContext context;
     private final Function<FormMessage, String> messageFormatter;
+    private final Predicate<String> isKey;
 
-    JsonContractSupport(JsonProviderContext context, Function<FormMessage, String> messageFormatter) {
+    /** @param isKey tells whether the message bundle has a key; text without one is sent without a key. */
+    JsonContractSupport(JsonProviderContext context, Function<FormMessage, String> messageFormatter, Predicate<String> isKey) {
         this.context = context;
         this.messageFormatter = messageFormatter;
+        this.isKey = isKey;
     }
 
     Map<String, Object> buildCommonContext() {
@@ -92,37 +97,53 @@ final class JsonContractSupport {
      * Resolve display text the way Keycloak's {@code advancedMsg} does: a
      * {@code ${key}} value is a message-bundle key, anything else is literal.
      */
-    String resolveText(String text) {
-        if (text == null) {
-            return null;
+    MessageText text(String text) {
+        if (text != null && text.startsWith("${") && text.endsWith("}") && text.length() > 3) {
+            return message(text.substring(2, text.length() - 1));
         }
-        if (text.startsWith("${") && text.endsWith("}") && text.length() > 3) {
-            String key = text.substring(2, text.length() - 1);
-            String resolved;
-            try {
-                resolved = messageFormatter.apply(new FormMessage(null, key));
-            } catch (RuntimeException e) {
-                // A label is not worth failing the page for: show the key.
-                return key;
-            }
-            return resolved == null || resolved.isBlank() ? key : resolved;
-        }
-        return text;
+        return MessageText.literal(text);
     }
 
-    /** A typed link: {@code label} joins the resolved, plain-text label parts. */
+    /**
+     * A message, as Keycloak's {@code msg(key, args)}. A label is not worth
+     * failing the page for: if it cannot be formatted, its text is the key.
+     */
+    MessageText message(String key, Object... parameters) {
+        FormMessage message = new FormMessage(null, key, parameters);
+        try {
+            String text = messageFormatter.apply(message);
+            if (text == null || text.isBlank()) {
+                return MessageText.literal(key);
+            }
+            List<Object> args = isKey.test(key) ? PageMessages.args(message, text, messageFormatter) : null;
+            return args == null ? MessageText.literal(text) : new MessageText(text, key, PageMessages.withoutUnused(args));
+        } catch (RuntimeException e) {
+            return MessageText.literal(key);
+        }
+    }
+
+    /** Puts the page's {@code title}: the heading Keycloak's own page has. */
+    static void putTitle(Map<String, Object> details, MessageText title) {
+        new MessageText(plainText(title.text()), title.key(), title.args()).putIn(details, "title");
+    }
+
+    /**
+     * A typed link: {@code label} joins the resolved, plain-text label parts.
+     * It has a {@code labelKey} only when there is one part.
+     */
     Map<String, Object> link(String type, String url, String... labelParts) {
         Map<String, Object> link = new LinkedHashMap<>();
         link.put("type", type);
         link.put("url", url);
         List<String> parts = new ArrayList<>();
         for (String part : labelParts) {
-            String text = plainText(resolveText(part));
+            String text = plainText(text(part).text());
             if (text != null && !text.isBlank()) {
                 parts.add(text.trim());
             }
         }
-        link.put("label", String.join(" ", parts));
+        String key = labelParts.length == 1 ? text(labelParts[0]).key() : null;
+        new MessageText(String.join(" ", parts), key, null).putIn(link, "label");
         return link;
     }
 
@@ -165,16 +186,6 @@ final class JsonContractSupport {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
-    }
-
-    /** A message with arguments, as Keycloak's {@code msg(key, args)}; the key itself if it cannot be formatted. */
-    String formatMessage(String key, Object... parameters) {
-        try {
-            String resolved = messageFormatter.apply(new FormMessage(null, key, parameters));
-            return resolved == null || resolved.isBlank() ? key : resolved;
-        } catch (RuntimeException e) {
-            return key;
-        }
     }
 
     /**
@@ -220,7 +231,7 @@ final class JsonContractSupport {
     static Map<String, Object> formField(
         String name,
         String type,
-        String label,
+        MessageText label,
         boolean required,
         String autocomplete,
         String value
@@ -228,13 +239,59 @@ final class JsonContractSupport {
         Map<String, Object> field = new LinkedHashMap<>();
         field.put("name", name);
         field.put("type", type);
-        field.put("label", label);
+        (label == null ? MessageText.literal(null) : label).putIn(field, "label");
         field.put("required", required);
         field.put("autocomplete", autocomplete);
         if (value != null && !value.isBlank()) {
             field.put("value", value);
         }
         return field;
+    }
+
+    /** Puts a list of texts, with their keys by position in {@code nameKeys} (null for a text without one) when any has one. */
+    static void putTexts(Map<String, Object> target, String name, List<MessageText> texts) {
+        target.put(name, texts.stream().map(MessageText::text).toList());
+        List<String> keys = texts.stream().map(MessageText::key).toList();
+        if (keys.stream().anyMatch(Objects::nonNull)) {
+            target.put(name + "Keys", keys);
+        }
+    }
+
+    /** A password field, with the labels of the button that shows and hides what the user types. */
+    Map<String, Object> passwordField(String name, String labelKey, String autocomplete) {
+        Map<String, Object> field = formField(name, "password", message(labelKey), true, autocomplete, null);
+        message("showPassword").putIn(field, "showLabel");
+        message("hidePassword").putIn(field, "hideLabel");
+        return field;
+    }
+
+    /**
+     * The label of a sign-in page's {@code username} field, as Keycloak's
+     * templates choose it: the username alone when the realm does not sign in
+     * with emails, the email alone when it is the username, else either.
+     */
+    MessageText usernameLabel() {
+        if (context.realm() == null || !context.realm().isLoginWithEmailAllowed()) {
+            return message("username");
+        }
+        return message(context.realm().isRegistrationEmailAsUsername() ? "email" : "usernameOrEmail");
+    }
+
+    /** A checkbox that signs the user out of their other devices, checked as in Keycloak's templates. */
+    Map<String, Object> logoutSessionsField() {
+        Map<String, Object> field = formField("logout-sessions", "checkbox", message("logoutOtherSessions"), false, null, "on");
+        field.put("checked", true);
+        return field;
+    }
+
+    /** A secondary submit button: {@code name=value} posted with the form. */
+    static Map<String, Object> secondaryAction(String name, String value, MessageText label) {
+        Map<String, Object> action = new LinkedHashMap<>();
+        action.put("name", name);
+        action.put("type", "submit");
+        label.putIn(action, "label");
+        action.put("value", value);
+        return action;
     }
 
     String firstFormValue(String key) {

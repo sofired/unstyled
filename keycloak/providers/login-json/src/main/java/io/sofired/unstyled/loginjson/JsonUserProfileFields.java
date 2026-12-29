@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.UnaryOperator;
+import java.util.function.Function;
 import org.keycloak.forms.login.freemarker.model.AbstractUserProfileBean;
 
 /**
@@ -33,11 +33,11 @@ final class JsonUserProfileFields {
         "inputTypeRows", "rows"
     );
 
-    private final UnaryOperator<String> resolveText;
+    private final Function<String, MessageText> text;
 
-    /** @param resolveText resolves {@code ${key}} message references, as Keycloak's {@code advancedMsg} does. */
-    JsonUserProfileFields(UnaryOperator<String> resolveText) {
-        this.resolveText = resolveText;
+    /** @param text resolves {@code ${key}} message references, as Keycloak's {@code advancedMsg} does. */
+    JsonUserProfileFields(Function<String, MessageText> text) {
+        this.text = text;
     }
 
     List<Map<String, Object>> fields(AbstractUserProfileBean profile) {
@@ -58,8 +58,8 @@ final class JsonUserProfileFields {
             }
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("name", group.getName());
-            putIfPresent(entry, "displayHeader", resolve(group.getDisplayHeader()));
-            putIfPresent(entry, "displayDescription", resolve(group.getDisplayDescription()));
+            putText(entry, "displayHeader", group.getDisplayHeader());
+            putText(entry, "displayDescription", group.getDisplayDescription());
             groups.put(group.getName(), entry);
         }
         return new ArrayList<>(groups.values());
@@ -68,12 +68,12 @@ final class JsonUserProfileFields {
     Map<String, Object> field(AbstractUserProfileBean.Attribute attribute) {
         Map<String, Object> annotations = attribute.getAnnotations() == null ? Map.of() : attribute.getAnnotations();
         String type = inputType(annotations.get("inputType"));
-        String label = resolve(attribute.getDisplayName());
+        MessageText label = resolve(attribute.getDisplayName());
 
         Map<String, Object> field = JsonContractSupport.formField(
             attribute.getName(),
             type,
-            label == null || label.isBlank() ? attribute.getName() : label,
+            label == null || label.text().isBlank() ? MessageText.literal(attribute.getName()) : label,
             attribute.isRequired(),
             attribute.getAutocomplete(),
             attribute.getValue()
@@ -94,9 +94,9 @@ final class JsonUserProfileFields {
         if (!options.isEmpty() || isChoice(type)) {
             field.put("options", options);
         }
-        putIfPresent(field, "placeholder", resolve(string(annotations.get("inputTypePlaceholder"))));
-        putIfPresent(field, "helpTextBefore", resolve(string(annotations.get("inputHelperTextBefore"))));
-        putIfPresent(field, "helpTextAfter", resolve(string(annotations.get("inputHelperTextAfter"))));
+        putText(field, "placeholder", string(annotations.get("inputTypePlaceholder")));
+        putText(field, "helpTextBefore", string(annotations.get("inputHelperTextBefore")));
+        putText(field, "helpTextAfter", string(annotations.get("inputHelperTextAfter")));
 
         Map<String, Object> constraints = new LinkedHashMap<>();
         CONSTRAINTS.forEach((annotation, name) -> putIfPresent(constraints, name, string(annotations.get(annotation))));
@@ -180,25 +180,32 @@ final class JsonUserProfileFields {
             if (value == null) {
                 continue;
             }
-            String label;
+            MessageText label;
             if (labels instanceof Map<?, ?> labelMap) {
                 Object configured = labelMap.get(value);
                 label = resolve(configured == null ? value : String.valueOf(configured));
             } else if (prefix != null) {
                 label = resolve("${" + prefix + "." + value + "}");
             } else {
-                label = value;
+                label = null;
             }
             Map<String, Object> option = new LinkedHashMap<>();
             option.put("value", value);
-            option.put("label", label == null ? value : label);
+            (label == null ? MessageText.literal(value) : label).putIn(option, "label");
             options.add(option);
         }
         return options;
     }
 
-    private String resolve(String text) {
-        return text == null || text.isBlank() ? null : resolveText.apply(text);
+    private MessageText resolve(String value) {
+        return value == null || value.isBlank() ? null : text.apply(value);
+    }
+
+    private void putText(Map<String, Object> target, String name, String value) {
+        MessageText resolved = resolve(value);
+        if (resolved != null) {
+            resolved.putIn(target, name);
+        }
     }
 
     private static void putIfPresent(Map<String, Object> target, String key, Object value) {

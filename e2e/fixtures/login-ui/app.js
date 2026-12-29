@@ -28,6 +28,7 @@ import { createLoginClient } from "@sofired/unstyled-keycloak-client";
 import { checkHttpUrl, checkRealmUrl, isActionToken } from "@sofired/unstyled-keycloak-client/checks";
 
 const login = createLoginClient();
+const headingEl = document.querySelector("h1");
 const statusEl = document.getElementById("status");
 // A passkey dialog (optional/required/silent mediation) opens on its own at
 // most once per page load.
@@ -86,9 +87,11 @@ function busy() {
   return ceremonyRunning || navigatingAway || status === "submitting" || status === "navigating";
 }
 
-/** The texts of a page's general messages: its errors, or everything else. */
+/** The texts of a page's general messages, its errors or everything else, unless the heading already says them. */
 function messageTexts(page, errors) {
-  return (page.messages || []).filter(({ type }) => (type === "error") === errors).map(({ text }) => text);
+  const messages = page.messages || [];
+  if (page.page === "info" && messages.map(({ text }) => text).join(" ") === page.title) return [];
+  return messages.filter(({ type }) => (type === "error") === errors).map(({ text }) => text);
 }
 
 function renderErrors(payload) {
@@ -339,7 +342,6 @@ function samlPost(page) {
 function renderLinks(page, links) {
   formEl.hidden = true;
   const text = messageTexts(page, false);
-  if (page.title) text.push(page.title);
   if (page.instruction) text.push(page.instruction);
   if (page.requiredActions && page.requiredActions.length) text.push(`(${page.requiredActions.join(", ")})`);
   messagesEl.textContent = text.join(" ");
@@ -523,6 +525,7 @@ function showPage({ page, links, actions }) {
   passkeyRequest.abort();
   restartPasskey = () => {};
   clearError();
+  headingEl.textContent = page.title || "Sign in";
   renderErrors(page);
   renderLocale(page);
   statusEl.textContent = `Rendering: ${page.page}`;
@@ -788,9 +791,8 @@ function clearError() {
  * what the application sent.
  */
 function showLoggedOut(params) {
-  const heading = document.querySelector("h1");
-  heading.textContent = "Signed out";
-  heading.setAttribute("data-testid", "logged-out");
+  headingEl.textContent = "Signed out";
+  headingEl.setAttribute("data-testid", "logged-out");
   document.title = "Signed out";
   statusEl.textContent = "You are signed out";
   messagesEl.textContent = (params.get("state") ?? "").slice(0, 200);

@@ -5,7 +5,7 @@
  * change the schema and run `npm run generate:types --workspace
  * @sofired/unstyled-keycloak-contract`.
  *
- * Schema sha256: e30415548ffcfe51ccfaa2a4f9f23dee1194f5f8244d0460c31fab14097c24e2
+ * Schema sha256: 9a6560a44b1c3dd3c67f4341dbfc58b72a56aaac17bd7f79bb27a84b68656fa9
  *
  * `JsonLoginPayload` is the union of every page, discriminated on `page`.
  * `TerminalStep` is the other body a JSON login request can end in.
@@ -80,6 +80,14 @@ export type PageMessage = Message & {
   type: "error" | "warning" | "info" | "success";
   [k: string]: unknown;
 };
+/**
+ * The text's key in Keycloak's message bundle, for a client that writes its own text. Absent when the text is not exactly one message from the bundle. See 'Message keys for labels and titles' in json-login-v1.md.
+ */
+export type MessageKey = string;
+/**
+ * The values Keycloak put in the text, by position: args[0] is {0}. One the text does not use is null. Absent when the text uses none.
+ */
+export type MessageArgs = (string | number | boolean | null)[];
 export type RegisterPage = PageBase & {
   page: "register";
   capabilities: {
@@ -202,6 +210,8 @@ export type OauthGrantPage = PageBase & {
   form: Form;
   scopes: {
     consentScreenText: string;
+    consentScreenTextKey?: MessageKey;
+    consentScreenTextArgs?: MessageArgs;
     dynamicScopeParameter?: string;
     [k: string]: unknown;
   }[];
@@ -289,6 +299,9 @@ export type X509ConfirmSpaPage = PageBase & {
     userEnabled?: boolean;
     [k: string]: unknown;
   };
+  /**
+   * The page's heading, as Keycloak's own page words it. Plain text.
+   */
   title: string;
   [k: string]: unknown;
 };
@@ -408,10 +421,17 @@ export type WebauthnErrorPage = PageBase & {
 export type TermsPage = PageBase & {
   page: "terms";
   form: Form;
+  /**
+   * The page's heading, as Keycloak's own page words it. Plain text.
+   */
   title: string;
   terms: {
     title: string;
+    titleKey?: MessageKey;
+    titleArgs?: MessageArgs;
     text: string;
+    textKey?: MessageKey;
+    textArgs?: MessageArgs;
     [k: string]: unknown;
   };
   [k: string]: unknown;
@@ -419,12 +439,18 @@ export type TermsPage = PageBase & {
 export type DeleteCredentialPage = PageBase & {
   page: "delete-credential";
   form: Form;
+  /**
+   * The page's heading, as Keycloak's own page words it. Plain text.
+   */
   title: string;
   [k: string]: unknown;
 };
 export type DeleteAccountConfirmPage = PageBase & {
   page: "delete-account-confirm";
   form: Form;
+  /**
+   * The page's heading, as Keycloak's own page words it. Plain text.
+   */
   title: string;
   [k: string]: unknown;
 };
@@ -541,7 +567,11 @@ export interface PageBase {
   groups?: {
     name: string;
     displayHeader?: string;
+    displayHeaderKey?: MessageKey;
+    displayHeaderArgs?: MessageArgs;
     displayDescription?: string;
+    displayDescriptionKey?: MessageKey;
+    displayDescriptionArgs?: MessageArgs;
     [k: string]: unknown;
   }[];
   template?: string;
@@ -552,13 +582,23 @@ export interface PageBase {
   links?: Link[];
   email?: string;
   instruction?: string;
+  instructionKey?: MessageKey;
+  instructionArgs?: MessageArgs;
   requiredActions?: string[];
+  /**
+   * The message key of each entry of requiredActions, by position; null for one without a key. Absent when none has one.
+   */
+  requiredActionsKeys?: (string | null)[];
   capabilities?: {
     [k: string]: unknown;
   };
   terms?: {
     title: string;
+    titleKey?: MessageKey;
+    titleArgs?: MessageArgs;
     text: string;
+    textKey?: MessageKey;
+    textArgs?: MessageArgs;
     [k: string]: unknown;
   };
   /**
@@ -613,6 +653,8 @@ export interface PageBase {
   client?: string;
   scopes?: {
     consentScreenText: string;
+    consentScreenTextKey?: MessageKey;
+    consentScreenTextArgs?: MessageArgs;
     dynamicScopeParameter?: string;
     [k: string]: unknown;
   }[];
@@ -634,7 +676,12 @@ export interface PageBase {
     error?: string;
     [k: string]: unknown;
   };
+  /**
+   * The page's heading, as Keycloak's own page words it. Plain text.
+   */
   title?: string;
+  titleKey?: MessageKey;
+  titleArgs?: MessageArgs;
   frontChannelLogout?: {
     name: string;
     url: string;
@@ -647,7 +694,13 @@ export interface PageBase {
   };
   credentialLabel?: string;
   consequences?: string[];
+  /**
+   * The message key of each entry of consequences, by position; null for one without a key. Absent when none has one.
+   */
+  consequencesKeys?: (string | null)[];
   finalConfirmation?: string;
+  finalConfirmationKey?: MessageKey;
+  finalConfirmationArgs?: MessageArgs;
   organizations?: {
     alias: string;
     name?: string | null;
@@ -719,10 +772,13 @@ export interface Link {
   type: "back-to-application" | "proceed" | "restart" | "continue" | "resend" | "register" | "reset-credentials";
   url: string;
   label: string;
+  labelKey?: MessageKey;
 }
 export interface Form {
   method: "POST" | "GET";
   submitLabel: string;
+  submitLabelKey?: MessageKey;
+  submitLabelArgs?: MessageArgs;
   fields: Field[];
   submitName?: string;
   submitValue?: string;
@@ -732,6 +788,20 @@ export interface Field {
   name: string;
   type: string;
   label?: string;
+  labelKey?: MessageKey;
+  labelArgs?: MessageArgs;
+  /**
+   * On a password field: the label of a button that shows what the user typed.
+   */
+  showLabel?: string;
+  showLabelKey?: MessageKey;
+  showLabelArgs?: MessageArgs;
+  /**
+   * On a password field: the label of the same button while the text is shown.
+   */
+  hideLabel?: string;
+  hideLabelKey?: MessageKey;
+  hideLabelArgs?: MessageArgs;
   required: boolean;
   autocomplete?: string | null;
   value?: string;
@@ -742,12 +812,20 @@ export interface Field {
   options?: {
     value: string;
     label: string;
+    labelKey?: MessageKey;
+    labelArgs?: MessageArgs;
     [k: string]: unknown;
   }[];
   group?: string;
   placeholder?: string;
+  placeholderKey?: MessageKey;
+  placeholderArgs?: MessageArgs;
   helpTextBefore?: string;
+  helpTextBeforeKey?: MessageKey;
+  helpTextBeforeArgs?: MessageArgs;
   helpTextAfter?: string;
+  helpTextAfterKey?: MessageKey;
+  helpTextAfterArgs?: MessageArgs;
   constraints?: {
     [k: string]: unknown;
   };
@@ -807,12 +885,16 @@ export interface SecondaryAction {
   name: string;
   type: "submit";
   label: string;
+  labelKey?: MessageKey;
+  labelArgs?: MessageArgs;
   value: string;
   [k: string]: unknown;
 }
 export interface Authenticator {
   credentialId: string;
   label: string;
+  labelKey?: MessageKey;
+  labelArgs?: MessageArgs;
   createdAt: unknown;
   transports?: unknown;
   transportIcon?: string | null;
@@ -822,6 +904,18 @@ export interface AuthenticationOption {
   executionId: string;
   displayName: string;
   helpText: string;
+  /**
+   * displayName as text in the page's language.
+   */
+  label?: string;
+  labelKey?: MessageKey;
+  labelArgs?: MessageArgs;
+  /**
+   * helpText as text in the page's language.
+   */
+  description?: string;
+  descriptionKey?: MessageKey;
+  descriptionArgs?: MessageArgs;
   iconCssClass: string;
   [k: string]: unknown;
 }

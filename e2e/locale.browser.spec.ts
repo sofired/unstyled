@@ -102,6 +102,7 @@ test.describe("Fixture SPA language switcher (browser)", () => {
     await useLocales(["en", "de"]);
     await expectSignIn(page);
     const before = await page.getByTestId("submit").textContent();
+    const headingBefore = await page.getByTestId("heading").textContent();
 
     // A plain anchor: a top-level navigation to Keycloak, which sets
     // KEYCLOAK_LOCALE and hands the browser back to the SPA with a new flow.
@@ -110,6 +111,7 @@ test.describe("Fixture SPA language switcher (browser)", () => {
     await navigation;
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
     await expect(page.getByTestId("status")).toHaveText("Rendering: login");
+    await expect(page.getByTestId("heading")).not.toHaveText(headingBefore!);
     await expect(page.getByTestId("submit")).not.toHaveText(before!);
     await expect(link(page, "de")).toHaveAttribute("aria-current", "true");
     await expect(link(page, "en")).not.toHaveAttribute("aria-current", /./);

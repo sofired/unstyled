@@ -368,7 +368,7 @@ final class JsonAuthenticatorPageBuilderTest {
         )).buildWebAuthnDetails();
 
         assertEquals(
-            List.of(Map.of("type", "register", "url", "/realms/r/login-actions/registration?client_id=app&tab_id=t1", "label", "doRegister")),
+            List.of(Map.of("type", "register", "url", "/realms/r/login-actions/registration?client_id=app&tab_id=t1", "label", "doRegister", "labelKey", "doRegister")),
             webAuthn.get("links")
         );
     }
@@ -472,7 +472,7 @@ final class JsonAuthenticatorPageBuilderTest {
         assertEquals("flowuser", selector.get("attemptedUsername"));
         // The form's select carries the same choices; the test formatter echoes message keys.
         assertEquals(
-            List.of(Map.of("value", "exec-otp", "label", "otp-display-name"), Map.of("value", "exec-recovery", "label", "recovery-display-name")),
+            List.of(Map.of("value", "exec-otp", "label", "otp-display-name", "labelKey", "otp-display-name"), Map.of("value", "exec-recovery", "label", "recovery-display-name", "labelKey", "recovery-display-name")),
             fields(selector).get(0).get("options")
         );
         assertEquals("otp-help", options.get(0).get("description"));
@@ -524,7 +524,7 @@ final class JsonAuthenticatorPageBuilderTest {
         )).buildRecoveryCodesConfigDetails();
         JsonTestSupport.assertSecondaryActionsMatchSchema(appInitiated);
         assertEquals(
-            List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "recovery-codes-action-cancel", "value", "true")),
+            List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "recovery-codes-action-cancel", "labelKey", "recovery-codes-action-cancel", "value", "true")),
             appInitiated.get("secondaryActions")
         );
 
@@ -569,7 +569,7 @@ final class JsonAuthenticatorPageBuilderTest {
         // The recovery-code page offers the way back, as the OTP page does.
         JsonTestSupport.assertSecondaryActionsMatchSchema(builder.buildRecoveryCodeInputDetails());
         assertEquals(
-            List.of(Map.of("name", "tryAnotherWay", "type", "submit", "label", "doTryAnotherWay", "value", "on")),
+            List.of(Map.of("name", "tryAnotherWay", "type", "submit", "label", "doTryAnotherWay", "labelKey", "doTryAnotherWay", "value", "on")),
             builder.buildRecoveryCodeInputDetails().get("secondaryActions")
         );
     }
@@ -629,7 +629,7 @@ final class JsonAuthenticatorPageBuilderTest {
         JsonProviderContext context = webAuthnContext("exec-1", Map.of("isAppInitiatedAction", true));
         JsonAuthenticatorPageBuilder builder = new JsonAuthenticatorPageBuilder(context, new JsonContractSupport(context, message -> {
             throw new IllegalStateException("no bundle");
-        }));
+        }, key -> true));
 
         Map<String, Object> totpConfig = builder.buildTotpConfigDetails();
         assertEquals(List.of("authenticatorCode", "loginTotpDeviceName", "logoutOtherSessions"), labels(totpConfig));
@@ -643,7 +643,7 @@ final class JsonAuthenticatorPageBuilderTest {
         return new JsonAuthenticatorPageBuilder(context, new JsonContractSupport(context, message ->
             "de:" + message.getMessage()
                 + (message.getParameters() == null || message.getParameters().length == 0
-                    ? "" : java.util.Arrays.toString(message.getParameters()))));
+                    ? "" : java.util.Arrays.toString(message.getParameters())), key -> true));
     }
 
     @SuppressWarnings("unchecked")
@@ -665,6 +665,6 @@ final class JsonAuthenticatorPageBuilderTest {
     }
 
     private static JsonAuthenticatorPageBuilder builder(JsonProviderContext context) {
-        return new JsonAuthenticatorPageBuilder(context, new JsonContractSupport(context, message -> message.getMessage()));
+        return new JsonAuthenticatorPageBuilder(context, new JsonContractSupport(context, message -> message.getMessage(), key -> true));
     }
 }

@@ -111,9 +111,35 @@
           "displayHeader": {
             "type": "string"
           },
+          "displayHeaderKey": {
+            "$ref": "#/$defs/messageKey"
+          },
+          "displayHeaderArgs": {
+            "$ref": "#/$defs/messageArgs"
+          },
           "displayDescription": {
             "type": "string"
+          },
+          "displayDescriptionKey": {
+            "$ref": "#/$defs/messageKey"
+          },
+          "displayDescriptionArgs": {
+            "$ref": "#/$defs/messageArgs"
           }
+        },
+        "dependentRequired": {
+          "displayHeaderKey": [
+            "displayHeader"
+          ],
+          "displayHeaderArgs": [
+            "displayHeaderKey"
+          ],
+          "displayDescriptionKey": [
+            "displayDescription"
+          ],
+          "displayDescriptionArgs": [
+            "displayDescriptionKey"
+          ]
         }
       }
     },
@@ -134,10 +160,26 @@
     "instruction": {
       "type": "string"
     },
+    "instructionKey": {
+      "$ref": "#/$defs/messageKey"
+    },
+    "instructionArgs": {
+      "$ref": "#/$defs/messageArgs"
+    },
     "requiredActions": {
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "requiredActionsKeys": {
+      "type": "array",
+      "description": "The message key of each entry of requiredActions, by position; null for one without a key. Absent when none has one.",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "capabilities": {
@@ -153,9 +195,35 @@
         "title": {
           "type": "string"
         },
+        "titleKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "titleArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "text": {
           "type": "string"
+        },
+        "textKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "textArgs": {
+          "$ref": "#/$defs/messageArgs"
         }
+      },
+      "dependentRequired": {
+        "titleKey": [
+          "title"
+        ],
+        "titleArgs": [
+          "titleKey"
+        ],
+        "textKey": [
+          "text"
+        ],
+        "textArgs": [
+          "textKey"
+        ]
       }
     },
     "x509": {
@@ -286,9 +354,23 @@
           "consentScreenText": {
             "type": "string"
           },
+          "consentScreenTextKey": {
+            "$ref": "#/$defs/messageKey"
+          },
+          "consentScreenTextArgs": {
+            "$ref": "#/$defs/messageArgs"
+          },
           "dynamicScopeParameter": {
             "type": "string"
           }
+        },
+        "dependentRequired": {
+          "consentScreenTextKey": [
+            "consentScreenText"
+          ],
+          "consentScreenTextArgs": [
+            "consentScreenTextKey"
+          ]
         },
         "additionalProperties": true
       }
@@ -336,7 +418,14 @@
       }
     },
     "title": {
-      "type": "string"
+      "type": "string",
+      "description": "The page's heading, as Keycloak's own page words it. Plain text."
+    },
+    "titleKey": {
+      "$ref": "#/$defs/messageKey"
+    },
+    "titleArgs": {
+      "$ref": "#/$defs/messageArgs"
     },
     "frontChannelLogout": {
       "type": "array",
@@ -380,8 +469,24 @@
         "type": "string"
       }
     },
+    "consequencesKeys": {
+      "type": "array",
+      "description": "The message key of each entry of consequences, by position; null for one without a key. Absent when none has one.",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
     "finalConfirmation": {
       "type": "string"
+    },
+    "finalConfirmationKey": {
+      "$ref": "#/$defs/messageKey"
+    },
+    "finalConfirmationArgs": {
+      "$ref": "#/$defs/messageArgs"
     },
     "organizations": {
       "type": "array",
@@ -422,6 +527,32 @@
       "type": "string",
       "description": "On the unavailable page: the alias of the page that could not be completed."
     }
+  },
+  "dependentRequired": {
+    "instructionKey": [
+      "instruction"
+    ],
+    "instructionArgs": [
+      "instructionKey"
+    ],
+    "titleKey": [
+      "title"
+    ],
+    "titleArgs": [
+      "titleKey"
+    ],
+    "finalConfirmationKey": [
+      "finalConfirmation"
+    ],
+    "finalConfirmationArgs": [
+      "finalConfirmationKey"
+    ],
+    "requiredActionsKeys": [
+      "requiredActions"
+    ],
+    "consequencesKeys": [
+      "consequences"
+    ]
   },
   "allOf": [
     {
@@ -1092,6 +1223,25 @@
     }
   ],
   "$defs": {
+    "messageKey": {
+      "title": "MessageKey",
+      "description": "The text's key in Keycloak's message bundle, for a client that writes its own text. Absent when the text is not exactly one message from the bundle. See 'Message keys for labels and titles' in json-login-v1.md.",
+      "type": "string",
+      "minLength": 1
+    },
+    "messageArgs": {
+      "title": "MessageArgs",
+      "description": "The values Keycloak put in the text, by position: args[0] is {0}. One the text does not use is null. Absent when the text uses none.",
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "number",
+          "boolean",
+          "null"
+        ]
+      }
+    },
     "message": {
       "title": "Message",
       "description": "A Keycloak message. See 'Messages and errors' in json-login-v1.md.",
@@ -1170,6 +1320,12 @@
         "submitLabel": {
           "type": "string"
         },
+        "submitLabelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "submitLabelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "fields": {
           "type": "array",
           "items": {
@@ -1182,6 +1338,14 @@
         "submitValue": {
           "type": "string"
         }
+      },
+      "dependentRequired": {
+        "submitLabelKey": [
+          "submitLabel"
+        ],
+        "submitLabelArgs": [
+          "submitLabelKey"
+        ]
       },
       "additionalProperties": true
     },
@@ -1214,6 +1378,32 @@
         },
         "label": {
           "type": "string"
+        },
+        "labelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "labelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
+        "showLabel": {
+          "type": "string",
+          "description": "On a password field: the label of a button that shows what the user typed."
+        },
+        "showLabelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "showLabelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
+        "hideLabel": {
+          "type": "string",
+          "description": "On a password field: the label of the same button while the text is shown."
+        },
+        "hideLabelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "hideLabelArgs": {
+          "$ref": "#/$defs/messageArgs"
         },
         "required": {
           "type": "boolean"
@@ -1256,7 +1446,21 @@
               },
               "label": {
                 "type": "string"
+              },
+              "labelKey": {
+                "$ref": "#/$defs/messageKey"
+              },
+              "labelArgs": {
+                "$ref": "#/$defs/messageArgs"
               }
+            },
+            "dependentRequired": {
+              "labelKey": [
+                "label"
+              ],
+              "labelArgs": [
+                "labelKey"
+              ]
             }
           }
         },
@@ -1266,11 +1470,29 @@
         "placeholder": {
           "type": "string"
         },
+        "placeholderKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "placeholderArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "helpTextBefore": {
           "type": "string"
         },
+        "helpTextBeforeKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "helpTextBeforeArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "helpTextAfter": {
           "type": "string"
+        },
+        "helpTextAfterKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "helpTextAfterArgs": {
+          "$ref": "#/$defs/messageArgs"
         },
         "constraints": {
           "type": "object"
@@ -1278,6 +1500,44 @@
         "validators": {
           "type": "object"
         }
+      },
+      "dependentRequired": {
+        "labelKey": [
+          "label"
+        ],
+        "labelArgs": [
+          "labelKey"
+        ],
+        "showLabelKey": [
+          "showLabel"
+        ],
+        "showLabelArgs": [
+          "showLabelKey"
+        ],
+        "hideLabelKey": [
+          "hideLabel"
+        ],
+        "hideLabelArgs": [
+          "hideLabelKey"
+        ],
+        "placeholderKey": [
+          "placeholder"
+        ],
+        "placeholderArgs": [
+          "placeholderKey"
+        ],
+        "helpTextBeforeKey": [
+          "helpTextBefore"
+        ],
+        "helpTextBeforeArgs": [
+          "helpTextBeforeKey"
+        ],
+        "helpTextAfterKey": [
+          "helpTextAfter"
+        ],
+        "helpTextAfterArgs": [
+          "helpTextAfterKey"
+        ]
       },
       "additionalProperties": true
     },
@@ -1388,9 +1648,23 @@
         "label": {
           "type": "string"
         },
+        "labelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "labelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "value": {
           "type": "string"
         }
+      },
+      "dependentRequired": {
+        "labelKey": [
+          "label"
+        ],
+        "labelArgs": [
+          "labelKey"
+        ]
       },
       "additionalProperties": true
     },
@@ -1408,6 +1682,12 @@
         "label": {
           "type": "string"
         },
+        "labelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "labelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "createdAt": true,
         "transports": true,
         "transportIcon": {
@@ -1416,6 +1696,14 @@
             "null"
           ]
         }
+      },
+      "dependentRequired": {
+        "labelKey": [
+          "label"
+        ],
+        "labelArgs": [
+          "labelKey"
+        ]
       },
       "additionalProperties": true
     },
@@ -1437,9 +1725,43 @@
         "helpText": {
           "type": "string"
         },
+        "label": {
+          "type": "string",
+          "description": "displayName as text in the page's language."
+        },
+        "labelKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "labelArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
+        "description": {
+          "type": "string",
+          "description": "helpText as text in the page's language."
+        },
+        "descriptionKey": {
+          "$ref": "#/$defs/messageKey"
+        },
+        "descriptionArgs": {
+          "$ref": "#/$defs/messageArgs"
+        },
         "iconCssClass": {
           "type": "string"
         }
+      },
+      "dependentRequired": {
+        "labelKey": [
+          "label"
+        ],
+        "labelArgs": [
+          "labelKey"
+        ],
+        "descriptionKey": [
+          "description"
+        ],
+        "descriptionArgs": [
+          "descriptionKey"
+        ]
       },
       "additionalProperties": true
     },
@@ -1585,7 +1907,15 @@
         },
         "label": {
           "type": "string"
+        },
+        "labelKey": {
+          "$ref": "#/$defs/messageKey"
         }
+      },
+      "dependentRequired": {
+        "labelKey": [
+          "label"
+        ]
       }
     },
     "redirectStep": {

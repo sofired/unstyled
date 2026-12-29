@@ -104,7 +104,7 @@ test.describe("Template pages (browser)", () => {
       await expect(messages).toContainText("If you delete your account, it cannot be restored.");
       await page.getByTestId("submit").click();
 
-      await expect(page.getByTestId("messages")).toHaveText("User deleted successfully");
+      await expect(page.getByTestId("heading")).toHaveText("User deleted successfully");
       expect(await userExists(user)).toBe(false);
     } finally {
       await runCleanups(cleanups, "a template-page test");

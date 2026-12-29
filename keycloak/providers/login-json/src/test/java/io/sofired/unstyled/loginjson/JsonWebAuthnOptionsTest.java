@@ -12,6 +12,8 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.forms.login.LoginFormsPages;
 
 final class JsonWebAuthnOptionsTest {
+    private static final MessageText SIGN_IN = new MessageText("Sign in with Passkey", "webauthn-doAuthenticate", null);
+
     @Test
     void notSpecifiedAndBlankPolicyValuesAreOmitted() {
         assertNull(JsonWebAuthnOptions.specified("not specified"));
@@ -67,11 +69,11 @@ final class JsonWebAuthnOptionsTest {
     @Test
     void theLoginPageOffersNoPasskeyUnlessKeycloakEnablesIt() {
         Map<String, Object> request = new HashMap<>(Map.of("challenge", "Y2hhbGxlbmdl", "rpId", "localhost"));
-        assertNull(JsonWebAuthnOptions.passkey(request, null, "Sign in with Passkey"));
+        assertNull(JsonWebAuthnOptions.passkey(request, null, SIGN_IN));
         request.put("enableWebAuthnConditionalUI", false);
-        assertNull(JsonWebAuthnOptions.passkey(request, null, "Sign in with Passkey"));
+        assertNull(JsonWebAuthnOptions.passkey(request, null, SIGN_IN));
         // Enabled but without a challenge: nothing a browser could use.
-        assertNull(JsonWebAuthnOptions.passkey(Map.of("enableWebAuthnConditionalUI", true), null, "Sign in with Passkey"));
+        assertNull(JsonWebAuthnOptions.passkey(Map.of("enableWebAuthnConditionalUI", true), null, SIGN_IN));
     }
 
     @Test
@@ -83,7 +85,7 @@ final class JsonWebAuthnOptionsTest {
             "userVerification", "required",
             "isUserIdentified", "false",
             "createTimeout", "60");
-        Map<String, Object> passkey = JsonWebAuthnOptions.passkey(attributes, null, "Sign in with Passkey");
+        Map<String, Object> passkey = JsonWebAuthnOptions.passkey(attributes, null, SIGN_IN);
 
         // 26.6 sets no mediation: conditional, as the templates default it.
         assertEquals("conditional", passkey.get("mediation"));
@@ -110,14 +112,14 @@ final class JsonWebAuthnOptionsTest {
             "enableWebAuthnConditionalUI", "true",
             "challenge", "Y2hhbGxlbmdl",
             "mediation", "optional",
-            "authenticatorAttachment", "platform"), null, "Sign in with Passkey");
+            "authenticatorAttachment", "platform"), null, SIGN_IN);
         assertEquals("optional", passkey.get("mediation"));
         assertEquals("platform", passkey.get("authenticatorAttachment"));
         // Keycloak's "not specified" leaves the hint out.
         assertFalse(JsonWebAuthnOptions.passkey(Map.of(
             "enableWebAuthnConditionalUI", true,
             "challenge", "Y2hhbGxlbmdl",
-            "authenticatorAttachment", "not specified"), null, "Sign in with Passkey").containsKey("authenticatorAttachment"));
+            "authenticatorAttachment", "not specified"), null, SIGN_IN).containsKey("authenticatorAttachment"));
     }
 
     @Test
@@ -129,7 +131,7 @@ final class JsonWebAuthnOptionsTest {
             Map<String, Object> passkey = JsonWebAuthnOptions.passkey(Map.of(
                 "enableWebAuthnConditionalUI", true,
                 "challenge", "Y2hhbGxlbmdl",
-                "mediation", mediation), null, "Sign in with Passkey");
+                "mediation", mediation), null, SIGN_IN);
             assertEquals("conditional", passkey.get("mediation"), mediation);
         }
         assertEquals("conditional", JsonWebAuthnOptions.mediation(null));
