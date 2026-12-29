@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,17 +117,19 @@ describe("stackFor", () => {
 
 describe("runStack", () => {
   // Runs one stack with commands that only record themselves. fail names the ones that exit 1.
-  async function run({ suite = "default", playwright = [] as string[], fail = [] as string[], stats = { expected: 14, skipped: 0 } as object | null, signal = undefined as AbortSignal | undefined } = {}) {
+  async function run({ suite = "default", playwright = [] as string[], fail = [] as string[], stats = { expected: 14, flaky: 0, skipped: 0 } as object | null, stop = undefined as AbortController | undefined } = {}) {
     const stack = { ...stackFor("26.9.1", 0, { suite }), dir: mkdtempSync(join(dir, "stack-")) };
     if (stats) writeFileSync(join(stack.dir, "results.json"), JSON.stringify({ stats }));
     const calls: { name: string; line: string; signal?: AbortSignal; detached?: boolean }[] = [];
     const outcome = await runStack(stack, { suite, playwright }, {
-      signal,
+      signal: stop?.signal,
       run: async (command, args, options) => {
         const name = args[1]!;
+        // As Ctrl-C during the tests does.
+        if (name === "exec") stop?.abort();
         writeFileSync(options.log, name);
         calls.push({ name, line: [command, ...args].join(" "), signal: options.signal, detached: options.detached });
-        return fail.includes(name) ? 1 : 0;
+        return fail.includes(name) || options.signal?.aborted ? 1 : 0;
       },
     });
     return { stack, outcome, calls, names: calls.map((call) => call.name) };
@@ -157,12 +159,24 @@ describe("runStack", () => {
     expect(names).toEqual(steps);
   });
 
-  it("runs only the React spec for its suite, and fails when a test of it skipped or none ran", async () => {
+  it("runs only the React spec for its suite, and fails when a test of it skipped", async () => {
     const { outcome, calls } = await run({ suite: "react" });
     expect(outcome.failed).toBeUndefined();
     expect(calls.find(({ name }) => name === "exec")?.line).toMatch(/ --grep @react-login react-login$/);
-    expect((await run({ suite: "react", stats: { expected: 13, skipped: 1 } })).outcome.failed).toBe("a React sign-in test was skipped");
-    expect((await run({ suite: "react", stats: { expected: 0, skipped: 0 } })).outcome.failed).toBe("a React sign-in test was skipped");
+    expect((await run({ suite: "react", stats: { expected: 13, flaky: 0, skipped: 1 } })).outcome.failed).toBe("a React sign-in test was skipped");
+  });
+
+  it.each(["default", "react"])("fails when every test of the %s suite skipped", async (suite) => {
+    expect((await run({ suite, playwright: ["one"], stats: { expected: 0, flaky: 0, skipped: 1 } })).outcome.failed).toBe("no test ran");
+  });
+
+  it("fails when Playwright found no test", async () => {
+    expect((await run({ stats: { expected: 0, flaky: 0, skipped: 0 } })).outcome.failed).toBe("no test ran");
+  });
+
+  it("passes the default suite with some tests skipped, or passed on a retry only", async () => {
+    expect((await run({ stats: { expected: 13, flaky: 0, skipped: 1 } })).outcome.failed).toBeUndefined();
+    expect((await run({ stats: { expected: 0, flaky: 1, skipped: 0 } })).outcome.failed).toBeUndefined();
   });
 
   it("fails without throwing when there are no results to read, and removes the stack", async () => {
@@ -179,15 +193,21 @@ describe("runStack", () => {
   });
 
   it("doesn't let a stopped run stop the removal", async () => {
-    const { signal } = new AbortController();
-    const { calls } = await run({ signal });
-    expect(calls.filter((call) => call.signal !== signal && call.detached).map(({ name }) => name)).toEqual(["logs", "down"]);
+    const { outcome, calls } = await run({ stop: new AbortController() });
+    expect(outcome.failed).toBe("the tests");
+    expect(calls.map(({ name, signal, detached }) => [name, signal?.aborted, detached])).toEqual([
+      ["up", true, undefined],
+      ["exec", true, undefined],
+      ["logs", undefined, true],
+      ["down", undefined, true],
+    ]);
   });
 
-  it("says when a stack couldn't be removed", async () => {
+  it("fails and says so when a stack couldn't be removed, but names an earlier failure first", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await run({ fail: ["down"] });
+      expect((await run({ fail: ["down"] })).outcome.failed).toBe("removing the stack");
+      expect((await run({ fail: ["exec", "down"] })).outcome.failed).toBe("the tests");
       expect(error).toHaveBeenCalledWith(expect.stringContaining("unstyled-side-by-side-26-9-1"));
     } finally {
       error.mockRestore();
@@ -199,8 +219,11 @@ describe("main", () => {
   const newest = [...supportedReleases()].at(-1)!;
 
   // Runs main with commands that only record themselves. fail and existing match the command lines they apply to.
-  async function run(argv: string[], { fail = /^$/, existing = /^$/, socket = dir } = {}) {
+  async function run(argv: string[], { fail = /^$/, existing = /^$/, socket = dir, locked = false } = {}) {
     const results = mkdtempSync(join(dir, "results-"));
+    const lock = join(results, "run.lock");
+    if (locked) writeFileSync(lock, "");
+    const unlocked: string[] = [];
     mkdirSync(join(results, newest[1]));
     writeFileSync(join(results, newest[1], "earlier.log"), "");
     const lines: string[] = [];
@@ -211,15 +234,18 @@ describe("main", () => {
       const code = await main(argv, {
         results,
         socket,
+        lock,
         run: async (command, args, { log, env }) => {
           const line = [env?.KEYCLOAK_VERSION, command, ...args].filter(Boolean).join(" ");
           lines.push(line);
+          if (!existsSync(lock)) unlocked.push(line);
+          if (line.includes(" exec ")) writeFileSync(join(log, "../results.json"), JSON.stringify({ stats: { expected: 1, flaky: 0, skipped: 0 } }));
           if (env) environments.push(env);
           writeFileSync(log, existing.test(line) ? "0123abcd\n" : "");
           return fail.test(line) ? 1 : 0;
         },
       });
-      return { code, lines, environments, output: messages.join("\n"), keptEarlierLogs: readdirSync(join(results, newest[1])).includes("earlier.log") };
+      return { code, lines, unlocked, stillLocked: existsSync(lock), environments, output: messages.join("\n"), keptEarlierLogs: readdirSync(join(results, newest[1])).includes("earlier.log") };
     } finally {
       spies.forEach((spy) => spy.mockRestore());
     }
@@ -242,10 +268,32 @@ describe("main", () => {
     expect(lines.filter((line) => line.includes(" exec "))).toHaveLength(supportedReleases().size);
   });
 
+  it("returns 1 when a stack couldn't be removed", async () => {
+    const { code, output } = await run(["--keycloak", newest[0]], { fail: /compose down/ });
+    expect(code).toBe(1);
+    expect(output).toContain(`✗ Keycloak ${newest[1]}: removing the stack`);
+  });
+
   it("looks for the stack's containers, stopped ones too, volumes and networks first", async () => {
     const { lines } = await run(["--keycloak", newest[0]]);
     const filter = `--quiet --filter label=com.docker.compose.project=unstyled-side-by-side-${newest[1].replaceAll(".", "-")}`;
     expect(lines.slice(0, 3)).toEqual([`docker ps --all ${filter}`, `docker volume ls ${filter}`, `docker network ls ${filter}`]);
+  });
+
+  it.each([[/^$/], [/gradlew/], [/docker ps/]])("holds the lock for the whole run, also when %s fails", async (fail) => {
+    const { lines, unlocked, stillLocked } = await run(["--keycloak", newest[0]], { fail });
+    expect(lines.length).toBeGreaterThan(0);
+    expect(unlocked).toEqual([]);
+    expect(stillLocked).toBe(false);
+  });
+
+  it("starts nothing during another run, and leaves its lock and logs", async () => {
+    const { code, lines, output, stillLocked, keptEarlierLogs } = await run(["--keycloak", newest[0]], { locked: true });
+    expect(code).toBe(1);
+    expect(output).toContain("run.lock");
+    expect(lines).toEqual([]);
+    expect(stillLocked).toBe(true);
+    expect(keptEarlierLogs).toBe(true);
   });
 
   it("runs the runner as the user who started it", async () => {
@@ -319,10 +367,14 @@ describe("runToLog", () => {
     expect((await node('process.kill(process.pid, "SIGKILL")')).code).toBe(1);
   });
 
-  it("returns 1 when the run is stopped", async () => {
+  it("returns 1 when the run is stopped, once the command has ended", async () => {
     const stop = new AbortController();
-    const running = node("setInterval(() => {}, 1000)", { signal: stop.signal });
-    setTimeout(() => stop.abort(), 200);
-    expect((await running).code).toBe(1);
+    const log = join(dir, "stopped.log");
+    const script = 'process.on("SIGTERM", () => setTimeout(() => { console.log("ended"); process.exit(0); }, 200)); setInterval(() => {}, 1000); console.log("ready")';
+    const running = runToLog(process.execPath, ["-e", script], { log, signal: stop.signal });
+    await vi.waitFor(() => expect(readFileSync(log, "utf8")).toContain("ready"), { timeout: 4000 });
+    stop.abort();
+    expect(await running).toBe(1);
+    expect(readFileSync(log, "utf8")).toContain("ended");
   });
 });

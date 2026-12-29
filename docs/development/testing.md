@@ -342,9 +342,11 @@ npm run test:e2e:side-by-side
 ```
 
 It builds what the stacks need, starts them, runs the suite in a container on
-each and removes the stacks again. A full run of the default suite also checks
-the recorded payloads. The command exits with 0 only when every release passed.
-The stacks publish no ports, so your dev stack can keep running.
+each and removes the stacks again. The default suite's recorded payloads are
+checked too, unless you pass Playwright arguments: any argument skips that
+check. The command exits with 0 only when every release passed and its stack
+was removed. The stacks publish no ports, so your dev stack can keep running,
+but a machine can have only one side-by-side run at a time.
 
 Options go after `--`, and Playwright's own after a second `--`:
 
@@ -353,6 +355,8 @@ npm run test:e2e:side-by-side -- --keycloak 26.6,26.8            # only these mi
 npm run test:e2e:side-by-side -- --suite react                   # the React example's sign-in
 npm run test:e2e:side-by-side -- --keycloak 26.8 -- guarantees   # only guarantees.spec.ts
 ```
+
+Don't pass `--reporter`: the command reads the results its own reporter writes.
 
 It needs `npm install` done, the JDK the provider build uses, Docker Compose
 2.24.4 or later and Docker's socket at `/var/run/docker.sock`. You don't need to
@@ -364,5 +368,6 @@ admin console tab, `start --optimized` and the comparison with a stock Keycloak.
 When a release fails, the command prints the end of the failing step's log. All
 logs, Keycloak's included, are in `e2e/test-results/side-by-side/<release>/`, for
 example `26.8.4`. The stack is removed after a failure and after Ctrl-C too. If
-the command is killed, its stacks stay; the next run on those releases refuses to
-start and prints the commands that remove them.
+the command is killed, its lock file and stacks stay. The next run refuses to
+start, first over the lock file and then over the stacks, and says how to remove
+each.

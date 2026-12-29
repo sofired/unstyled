@@ -7,9 +7,10 @@
 // --suite     default is the main run; react is the React example's sign-in spec
 //
 // It builds what the stacks mount, starts them all, runs the suite in each and
-// removes them again. A full default run also validates the recorded payloads.
-// Logs and results go to e2e/test-results/side-by-side/<release>/. The exit code
-// is 0 only when every release passed.
+// removes them again. Without Playwright arguments, the default suite's recorded
+// payloads are validated too. Only one run at a time can use the stacks. Logs and
+// results go to e2e/test-results/side-by-side/<release>/. The exit code is 0
+// only when every release passed and its stack was removed.
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +19,8 @@ import { parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const RESULTS = join(root, "e2e/test-results/side-by-side");
+// For the whole machine, because every checkout's stacks have the same names.
+const LOCK = "/tmp/unstyled-side-by-side.lock";
 const FIXTURES_JAR = join(root, "keycloak/providers/e2e-fixtures/build/libs/e2e-fixtures-0.1.0-SNAPSHOT.jar");
 const USAGE = "usage: e2e-side-by-side [--keycloak <minor>[,<minor>...]] [--suite default|react] [-- <Playwright arguments>]";
 
@@ -112,11 +115,14 @@ export function runToLog(command, args, { env = {}, cwd = root, log, signal, det
     const output = openSync(log, "a");
     const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, stdio: ["ignore", output, output], signal, detached });
     closeSync(output);
+    let failed = false;
     child.on("error", (error) => {
       appendFileSync(log, `${command}: ${error.message}\n`);
-      resolve(1);
+      failed = true;
+      // A command that was stopped is still running at this point: wait for its close.
+      if (child.pid === undefined) resolve(1);
     });
-    child.on("close", (code) => resolve(code ?? 1));
+    child.on("close", (code) => resolve(failed ? 1 : (code ?? 1)));
   });
 }
 
@@ -125,7 +131,7 @@ const seconds = (since) => `${Math.round((Date.now() - since) / 1000)}s`;
 
 const removal = (project) => `docker compose -p ${project} down --volumes`;
 
-/** Whether Docker has anything of this stack: another run's, or left by one that was killed. Neither is ours to remove. */
+/** Whether Docker has anything of this stack, such as what a killed run left. It isn't ours to remove. */
 async function exists({ env }, { run, signal, log }) {
   for (const list of [["ps", "--all"], ["volume", "ls"], ["network", "ls"]]) {
     rmSync(log, { force: true });
@@ -143,12 +149,28 @@ async function exists({ env }, { run, signal, log }) {
  * @param {{ run: typeof runToLog, signal?: AbortSignal }} runner
  * @returns {Promise<{ release: string, failed?: string, log?: string, timing?: string }>}
  */
-export async function runStack(stack, { suite, playwright }, { run, signal }) {
+export async function runStack(stack, options, { run, signal }) {
   const { release, dir, env } = stack;
   const log = (name) => join(dir, `${name}.log`);
-  const inContainer = `/repo/e2e/test-results/side-by-side/${release}`;
   const compose = (args, name, options = {}) => run("docker", ["compose", ...args], { env, log: log(name), signal, ...options });
 
+  let outcome, down;
+  try {
+    outcome = await testStack(stack, options, { run, signal, log, compose });
+  } finally {
+    // A run that was stopped still removes its stacks, and a second Ctrl-C doesn't stop that.
+    const always = { signal: undefined, detached: true };
+    await compose(["logs", "--no-color", "keycloak"], "keycloak", always);
+    down = await compose(["down", "--volumes", "--rmi", "local"], "down", always);
+  }
+  if (down === 0) return outcome;
+  console.error(`Could not remove the stack ${env.COMPOSE_PROJECT_NAME}: see ${log("down")}. To try again: ${removal(env.COMPOSE_PROJECT_NAME)}`);
+  return outcome.failed ? outcome : { ...outcome, failed: "removing the stack", log: log("down") };
+}
+
+/** Start the stack and run the suite in it. */
+async function testStack({ release, dir }, { suite, playwright }, { run, signal, log, compose }) {
+  const inContainer = `/repo/e2e/test-results/side-by-side/${release}`;
   const started = Date.now();
   try {
     if ((await compose(["up", "--detach", "--build", "--wait"], "stack")) !== 0) return { release, failed: "starting the stack", log: log("stack") };
@@ -159,12 +181,12 @@ export async function runStack(stack, { suite, playwright }, { run, signal }) {
     const tests = await compose(["exec", "--no-TTY", ...recorded, "runner", ...command, ...SUITES[suite].playwright, ...playwright], "tests");
     const timing = `stack ${up}, tests ${seconds(testing)}`;
     if (tests !== 0) return { release, failed: "the tests", log: log("tests"), timing };
-    // The React spec skips on a stack that isn't set up for it, and Playwright counts a skip as a pass.
-    if (suite === "react") {
-      const { stats } = JSON.parse(readFileSync(join(dir, "results.json"), "utf8"));
-      if (stats.skipped > 0 || stats.expected === 0) return { release, failed: "a React sign-in test was skipped", log: log("tests"), timing };
-    }
-    // A partial run doesn't reach every page, which the check requires.
+    // Playwright counts a skip as a pass. Some of the default suite's tests skip on some releases; the React
+    // spec skips only on a stack that isn't set up for it.
+    const { stats } = JSON.parse(readFileSync(join(dir, "results.json"), "utf8"));
+    if (stats.expected + stats.flaky === 0) return { release, failed: "no test ran", log: log("tests"), timing };
+    if (suite === "react" && stats.skipped > 0) return { release, failed: "a React sign-in test was skipped", log: log("tests"), timing };
+    // The check requires every page, and a run with arguments may be a partial one.
     if (suite === "default" && playwright.length === 0) {
       const check = await run("npm", ["run", "check:payloads", "--workspace", "@sofired/unstyled-e2e", "--", join(dir, "payloads")], { log: log("payloads"), signal });
       if (check !== 0) return { release, failed: "the payload check", log: log("payloads"), timing };
@@ -174,21 +196,15 @@ export async function runStack(stack, { suite, playwright }, { run, signal }) {
     // Such as no results.json, when the arguments replace the reporter. A throw would end the run with the other stacks still up.
     appendFileSync(log("tests"), `${error.message}\n`);
     return { release, failed: "reading the results", log: log("tests") };
-  } finally {
-    // A run that was stopped still removes its stacks, and a second Ctrl-C doesn't stop that.
-    const always = { signal: undefined, detached: true };
-    await compose(["logs", "--no-color", "keycloak"], "keycloak", always);
-    const down = await compose(["down", "--volumes", "--rmi", "local"], "down", always);
-    if (down !== 0) console.error(`Could not remove the stack ${env.COMPOSE_PROJECT_NAME}: see ${log("down")}. To try again: ${removal(env.COMPOSE_PROJECT_NAME)}`);
   }
 }
 
 /**
  * @param {string[]} argv
- * @param {{ run?: typeof runToLog, signal?: AbortSignal, results?: string, socket?: string }} [options]
+ * @param {{ run?: typeof runToLog, signal?: AbortSignal, results?: string, socket?: string, lock?: string }} [options]
  * @returns {Promise<number>} the exit code: 0, 1 when a release failed or the run couldn't start, 2 for bad input
  */
-export async function main(argv, { run = runToLog, signal, results = RESULTS, socket = "/var/run/docker.sock" } = {}) {
+export async function main(argv, { run = runToLog, signal, results = RESULTS, socket = "/var/run/docker.sock", lock = LOCK } = {}) {
   const supported = supportedReleases();
   let options;
   try {
@@ -197,7 +213,6 @@ export async function main(argv, { run = runToLog, signal, results = RESULTS, so
     console.error(`${error.message}\n${USAGE}`);
     return 2;
   }
-  const started = Date.now();
   const all = [...supported.values()];
   const stacks = options.releases.map((release) => stackFor(release, all.indexOf(release), { suite: options.suite, results }));
   let shared;
@@ -208,13 +223,30 @@ export async function main(argv, { run = runToLog, signal, results = RESULTS, so
     return 1;
   }
 
-  // Before anything is deleted: a run in progress has its logs and fixtures JARs in the results folder.
+  // While a run is still building, Docker has nothing of it that `exists` could find.
+  try {
+    closeSync(openSync(lock, "wx"));
+  } catch (error) {
+    console.error(error.code === "EEXIST" ? `Another run is using the stacks. If none is running, delete ${lock}` : error.message);
+    return 1;
+  }
+  try {
+    return await runAll(stacks, options, { run, signal, results, shared });
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
+/** Build what the stacks mount and run them all. Returns the exit code. */
+async function runAll(stacks, options, { run, signal, results, shared }) {
+  const started = Date.now();
+  // Before anything is deleted: the logs of a stack that is still there may be needed.
   mkdirSync(results, { recursive: true });
   try {
     const taken = [];
     for (const stack of stacks) if (await exists(stack, { run, signal, log: join(results, "existing.log") })) taken.push(stack.env.COMPOSE_PROJECT_NAME);
     if (taken.length > 0) {
-      console.error(`An earlier stack is still there. If no other run is using it, remove it with\n${taken.map((project) => `    ${removal(project)}`).join("\n")}`);
+      console.error(`An earlier stack is still there. Remove it with\n${taken.map((project) => `    ${removal(project)}`).join("\n")}`);
       return 1;
     }
   } catch (error) {
