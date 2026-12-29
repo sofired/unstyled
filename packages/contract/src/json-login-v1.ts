@@ -5,7 +5,7 @@
  * change the schema and run `npm run generate:types --workspace
  * @sofired/unstyled-keycloak-contract`.
  *
- * Schema sha256: 9a6560a44b1c3dd3c67f4341dbfc58b72a56aaac17bd7f79bb27a84b68656fa9
+ * Schema sha256: fd98b435ba6865cc2349d6c3aeec6dc5a6a106ae0b0d7b40bb27f94bf9342dc1
  *
  * `JsonLoginPayload` is the union of every page, discriminated on `page`.
  * `TerminalStep` is the other body a JSON login request can end in.
@@ -300,7 +300,7 @@ export type X509ConfirmSpaPage = PageBase & {
     [k: string]: unknown;
   };
   /**
-   * The page's heading, as Keycloak's own page words it. Plain text.
+   * The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text.
    */
   title: string;
   [k: string]: unknown;
@@ -422,7 +422,7 @@ export type TermsPage = PageBase & {
   page: "terms";
   form: Form;
   /**
-   * The page's heading, as Keycloak's own page words it. Plain text.
+   * The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text.
    */
   title: string;
   terms: {
@@ -440,7 +440,7 @@ export type DeleteCredentialPage = PageBase & {
   page: "delete-credential";
   form: Form;
   /**
-   * The page's heading, as Keycloak's own page words it. Plain text.
+   * The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text.
    */
   title: string;
   [k: string]: unknown;
@@ -449,7 +449,7 @@ export type DeleteAccountConfirmPage = PageBase & {
   page: "delete-account-confirm";
   form: Form;
   /**
-   * The page's heading, as Keycloak's own page words it. Plain text.
+   * The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text.
    */
   title: string;
   [k: string]: unknown;
@@ -677,7 +677,7 @@ export interface PageBase {
     [k: string]: unknown;
   };
   /**
-   * The page's heading, as Keycloak's own page words it. Plain text.
+   * The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text.
    */
   title?: string;
   titleKey?: MessageKey;

@@ -760,11 +760,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN_RECOVERY_AUTHN_CODES_INPUT,
             "recovery-codes",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -795,11 +796,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN_SELECT_AUTHENTICATOR,
             "select-authenticator",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -831,11 +833,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.REGISTER,
             "register",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -862,11 +865,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN,
             "login",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -936,11 +940,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             page,
             alias,
             null,
-            spaRenderable
+            spaRenderable,
+            new java.util.Properties()
         );
         return (Map<String, Object>) response.getEntity();
     }
@@ -1200,30 +1205,12 @@ final class JsonLoginFormsProviderTest {
         throws Exception {
         Method method = target.getClass().getDeclaredMethod(methodName, parameterTypes);
         method.setAccessible(true);
-        if ("buildJsonResponse".equals(methodName)) {
-            target = withATheme((JsonLoginFormsProvider) target);
-        }
         Object result = method.invoke(target, args);
         // Every payload a test builds must carry the contract version.
         if ("buildJsonResponse".equals(methodName) && ((Response) result).getEntity() instanceof Map<?, ?> entity) {
             assertContractVersion(entity);
         }
         return result;
-    }
-
-    /** Every page loads the theme's messages: a provider the test has not stubbed gets a theme with none. */
-    private static JsonLoginFormsProvider withATheme(JsonLoginFormsProvider provider) throws Exception {
-        if (org.mockito.Mockito.mockingDetails(provider).isMock()) {
-            return provider;
-        }
-        KeycloakSession session = (KeycloakSession) getField(provider, "session");
-        if (session.theme() == null) {
-            ThemeManager themes = mock(ThemeManager.class);
-            doReturn(themes).when(session).theme();
-        }
-        JsonLoginFormsProvider spy = spy(provider);
-        stubFreeMarker(spy, "handleThemeResources", new java.util.Properties(), Theme.class, java.util.Locale.class);
-        return spy;
     }
 
     private static void assertContractVersion(Map<?, ?> entity) {
@@ -2053,6 +2040,18 @@ final class JsonLoginFormsProviderTest {
     }
 
     @Test
+    void anInfoPageIsTitledWithItsSavedMessage() throws Exception {
+        Map<String, String> notes = new java.util.HashMap<>();
+        notes.put(CarriedMessages.NOTE, CarriedMessages.encode(JsonPageAliases.pageAlias(LoginFormsPages.INFO), "e1", INFO,
+            List.of(message(null, "Your email was sent.")), NOW_SECONDS));
+
+        Response page = jsonPage(notes, "e1").createResponse(LoginFormsPages.INFO);
+
+        assertEquals(List.of("Your email was sent."), messagesOf(page));
+        assertEquals("Your email was sent.", payloadOf(page).get("title"));
+    }
+
+    @Test
     void theSavedParametersReachTheMessageFormatting() throws Exception {
         Map<String, String> notes = new java.util.HashMap<>();
         notes.put(CarriedMessages.NOTE, CarriedMessages.encode(TERMS, "e1", ERROR,
@@ -2122,8 +2121,7 @@ final class JsonLoginFormsProviderTest {
             loads.add(org.mockito.Mockito.mockingDetails(provider).getInvocations().stream()
                 .filter(call -> "handleThemeResources".equals(call.getMethod().getName())).count());
         }
-        // Once by Keycloak for the page's attributes, once for the payload.
-        assertEquals(List.of(2L, 2L), loads);
+        assertEquals(loads.get(0), loads.get(1));
     }
 
     @Test

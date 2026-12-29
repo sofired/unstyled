@@ -252,11 +252,12 @@ export default async function globalSetup() {
     waitForService(`${BASE_URL}/realms/test-realm/.well-known/openid-configuration`, "Edge"),
   ]);
   await assertRelyingPartyFixture();
+  // Before the provider check: a killed run can leave the realm on Keycloak's own theme, which answers with HTML.
+  await reassertRealmBaseline();
   await assertProviderInstalled();
   // With the React example served in place of the fixture (UNSTYLED_E2E_REACT_LOGIN=1) there is no fixture helper to check.
   if (process.env.UNSTYLED_E2E_REACT_LOGIN === "1") await assertReactExampleServed();
   else await assertLoginClientBuilt();
-  await reassertRealmBaseline();
   // Brokered logins send the browser to the upstream realm through the edge.
   await alignUpstreamWithEdge();
   console.log("All services ready — running tests\n");

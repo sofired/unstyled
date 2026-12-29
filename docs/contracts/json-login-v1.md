@@ -99,7 +99,7 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 | `handoff` | yes | `"spa" \| "browser"` | Whether a login SPA can complete this step. See [SPA hand-off](#spa-hand-off). |
 | `browserUrl` | no | `string` | For `handoff: "browser"`: absolute URL that re-renders this step as Keycloak HTML on GET. Omitted when no safe re-render URL exists. |
 | `actionUrl` | no | `string` | Absolute form/action target when Keycloak exposes one. Omitted when null. |
-| `title` | no | `string` | The page's heading, as Keycloak's own page words it, in plain text. Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one its messages, joined by a space: [show them once](#a-title-that-repeats-the-message). |
+| `title` | no | `string` | The page's heading, as Keycloak's own page words it, in plain text. Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one the text of its messages, joined by a space, which may contain HTML: [show them once](#a-title-that-repeats-the-message). |
 | `titleKey`, `titleArgs` | no | `string`, array | The title's message key and arguments. See [Message keys for labels and titles](#message-keys-for-labels-and-titles). |
 | `messages` | yes | `PageMessage[]` | The page's general messages, each with its type; `[]` when there are none. See [Messages and errors](#messages-and-errors). |
 | `fieldErrors` | yes | `Record<string, Message[]>` | Errors by the name of a visible field in `form.fields`; `{}` when there are none. See [Messages and errors](#messages-and-errors). |
@@ -217,7 +217,9 @@ well as the key.
 
 An `info` page without a header of its own has the text of `messages` as its
 title, with the message's key when there is exactly one. Show it once: skip the
-messages when their texts, joined by a space, equal `title`.
+messages when their texts, joined by a space, equal `title`. The text is the same
+in both places, so if a message contains HTML, that title does too. Show it as
+text, never as markup.
 
 ## Shared nested shapes
 

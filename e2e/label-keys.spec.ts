@@ -65,11 +65,10 @@ function keysOf(value: unknown, path = ""): Record<string, unknown> {
 
 /** The heading of a page Keycloak rendered with its own theme. */
 function keycloakTitle(html: string): string {
-  const heading = /<h1[^>]*id="kc-page-title"[^>]*>([\s\S]*?)<\/h1>/.exec(html);
+  // Keycloak's template can mark where the title comes from: <!-- template: login.ftl -->
+  const heading = /<h1[^>]*id="kc-page-title"[^>]*>(?:\s*<!--[^>]*-->)*([^<]*)</.exec(html);
   expect(heading, "no #kc-page-title in Keycloak's page").not.toBeNull();
   return heading![1]
-    // Keycloak's template marks where the title comes from: <!-- template: login.ftl -->
-    .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/&#(\d+);/g, (_entity, code: string) => String.fromCodePoint(Number(code)))
     .replaceAll("&quot;", '"')
     .replaceAll("&amp;", "&")
