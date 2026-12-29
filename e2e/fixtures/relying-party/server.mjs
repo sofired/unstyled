@@ -39,10 +39,18 @@ function esc(value) {
     .replaceAll('"', "&quot;");
 }
 
-// Where /sso-initiate may send an AuthnRequest: the hosts the e2e specs reach the
-// realm on. Any other host is refused, so the endpoint cannot be used to relay a
-// browser to an arbitrary site.
-const SSO_IDP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "edge", "keycloak"]);
+// Where the fixture may send a browser with a SAML message: the hosts the e2e
+// specs reach the realm on. A BASE_URL on another host needs that host here too.
+const IDP_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "edge", "keycloak"]);
+
+// The SAML endpoint of a realm URL. The URL comes from a parameter or an
+// unsigned message, and esc() does not make it safe to submit a form to (a
+// javascript: URL has nothing to escape), so any other scheme or host throws.
+function samlEndpoint(realmUrl) {
+  const idp = new URL(realmUrl);
+  if (!/^https?:$/.test(idp.protocol) || !IDP_HOSTS.has(idp.hostname)) throw new Error("not an allowed IdP");
+  return `${idp.origin}${idp.pathname.replace(/\/$/, "")}/protocol/saml`;
+}
 
 const frontChannelLogouts = [];
 
@@ -163,7 +171,7 @@ function handleSlo(req, res, client, params, binding) {
     handleSloUnsafe(req, res, client, params, binding);
   } catch {
     if (!res.headersSent) res.writeHead(400, { "content-type": "text/plain" });
-    res.end("bad SAML message");
+    res.end("bad SAML message, or an IdP that is not allowed (IDP_HOSTS)");
   }
 }
 
@@ -198,6 +206,8 @@ function handleSloUnsafe(req, res, client, params, binding) {
   }
   const id = xmlAttr(xml, "LogoutRequest", "ID");
   const issuer = xmlText(xml, "Issuer");
+  // The IdP's single logout endpoint: the request's issuer is the realm URL.
+  const url = samlEndpoint(issuer);
   sloLog.push({
     client,
     binding,
@@ -209,16 +219,15 @@ function handleSloUnsafe(req, res, client, params, binding) {
     sessionIndex: xmlText(xml, "SessionIndex"),
     relayState,
   });
-  // The IdP's single logout endpoint: the request's issuer is the realm URL.
   const answer = logoutResponseXml({
     inResponseTo: id,
-    destination: `${issuer}/protocol/saml`,
+    destination: url,
     issuer: client,
     status: SUCCESS,
   });
   sendToIdp(req, res, {
     binding,
-    url: `${issuer}/protocol/saml`,
+    url,
     field: "SAMLResponse",
     xml: answer,
     relayState,
@@ -380,15 +389,15 @@ const server = createServer((req, res) => {
       return;
     }
     const binding = query.get("binding") === "REDIRECT" ? "REDIRECT" : "POST";
-    const url = `${session.idp}/protocol/saml`;
-    const xml = logoutRequestXml({
-      id: `ID_${randomUUID()}`,
-      destination: url,
-      issuer: client,
-      nameId: session.nameId,
-      sessionIndex: query.get("sessionIndex") ?? session.sessionIndex,
-    });
     try {
+      const url = samlEndpoint(session.idp);
+      const xml = logoutRequestXml({
+        id: `ID_${randomUUID()}`,
+        destination: url,
+        issuer: client,
+        nameId: session.nameId,
+        sessionIndex: query.get("sessionIndex") ?? session.sessionIndex,
+      });
       sendToIdp(req, res, { binding, url, field: "SAMLRequest", xml, relayState: query.get("relayState") || "" });
     } catch {
       res.writeHead(400, { "content-type": "text/plain" });
@@ -402,9 +411,7 @@ const server = createServer((req, res) => {
     // consumer URL is this fixture's /acs, which the realm import allows.
     const query = new URL(req.url, "http://localhost").searchParams;
     try {
-      const idp = new URL(query.get("idp") || "");
-      if (!/^https?:$/.test(idp.protocol) || !SSO_IDP_HOSTS.has(idp.hostname)) throw new Error("not an allowed IdP");
-      const url = `${idp.origin}${idp.pathname.replace(/\/$/, "")}/protocol/saml`;
+      const url = samlEndpoint(query.get("idp") || "");
       const xml = authnRequestXml({
         id: `ID_${randomUUID()}`,
         destination: url,
@@ -415,7 +422,7 @@ const server = createServer((req, res) => {
       sendToIdp(req, res, { binding, url, field: "SAMLRequest", xml, relayState: query.get("relayState") || "" });
     } catch {
       res.writeHead(400, { "content-type": "text/plain" });
-      res.end("idp must be the realm's URL on localhost or the compose edge");
+      res.end("idp must be the realm's http(s) URL on an allowed host (IDP_HOSTS)");
     }
     return;
   }
