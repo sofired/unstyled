@@ -25,4 +25,5 @@ export COMPOSE_FILE=compose/docker-compose.yml:compose/docker-compose.override.y
 docker compose up -d --build --wait
 npm run test:e2e
 ```
+`npm run test:e2e:side-by-side` runs the suite on every supported Keycloak at once, each on its own stack, which it starts and removes itself.
 Install the browser once with `npx playwright install chromium`, or set `CHROMIUM_PATH` to one you already have.

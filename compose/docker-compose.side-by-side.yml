@@ -1,0 +1,50 @@
+# One of several e2e stacks that run at once, each on its own Keycloak release.
+# e2e/scripts/e2e-side-by-side.mjs starts it, after the files of the e2e stack,
+# and sets every variable below; it isn't meant to be started by hand.
+#
+# No service publishes a port, so the stacks can't collide on one. The suite runs
+# in the runner container instead, where localhost has the same ports as the host
+# has with a normal e2e stack (e2e/side-by-side/forward.mjs).
+#
+# It needs Docker Compose 2.24.4 or later, for `!reset`.
+services:
+  keycloak:
+    ports: !reset []
+    # Without a limit, each Keycloak sizes its heap for the whole machine.
+    mem_limit: 2g
+    volumes:
+      # The fixtures JAR built for this stack's Keycloak, in place of the one
+      # path every build writes to.
+      - ${UNSTYLED_E2E_FIXTURES_JAR}:/opt/keycloak/providers/e2e-fixtures-0.1.0-SNAPSHOT.jar:ro
+  edge:
+    ports: !reset []
+  mailpit:
+    ports: !reset []
+  demo-app:
+    ports: !reset []
+  saml-sp:
+    ports: !reset []
+
+  runner:
+    build:
+      context: ../e2e/side-by-side
+      args:
+        PLAYWRIGHT_VERSION: ${UNSTYLED_E2E_PLAYWRIGHT_VERSION}
+    init: true
+    # As the person who started the run, so the results aren't root's.
+    user: ${UNSTYLED_E2E_USER}
+    group_add:
+      - ${UNSTYLED_E2E_DOCKER_GROUP}
+    # Chromium needs more shared memory than Docker's 64 MB.
+    shm_size: 1g
+    working_dir: /repo/e2e
+    command: ["node", "side-by-side/forward.mjs"]
+    environment:
+      HOME: /tmp
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+      UNSTYLED_E2E_REACT_LOGIN: ${UNSTYLED_E2E_REACT_LOGIN}
+    volumes:
+      - ..:/repo
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - internal

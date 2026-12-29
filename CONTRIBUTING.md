@@ -80,6 +80,7 @@ Fork the repository, clone your fork, create a branch from `main`, and run
 │   ├── docker-compose.override.yml         # local ports, Mailpit, and the demo app
 │   ├── docker-compose.e2e.yml              # test fixtures and Keycloak extensions
 │   ├── docker-compose.react-login.yml      # use Fieldwork as the login UI
+│   ├── docker-compose.side-by-side.yml     # the e2e suite on several Keycloak releases at once
 │   └── ...                                 # dev server and specialized test overlays
 ├── docker-compose.production.yml           # production-shaped example (docs/production.md)
 └── production.env.example                  # the values docker-compose.production.yml reads

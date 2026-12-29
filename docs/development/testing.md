@@ -189,7 +189,9 @@ npx playwright test                     # api + chromium projects
 ```
 
 The Playwright commands here and below run from `e2e/`. From the repository
-root, `npm run test:e2e` does the same.
+root, `npm run test:e2e` does the same. To run the suite on every supported
+Keycloak without starting a stack yourself, see
+[On every supported Keycloak at once](#on-every-supported-keycloak-at-once).
 
 One spec needs Keycloak's experimental `declarative-ui` feature, which the rest
 of the suite runs without: `admin-console-tab.browser.spec.ts` tests the admin
@@ -329,3 +331,38 @@ before the body can be read. Only tests tagged with
 `REDIRECTED_HANDOFF` (from `e2e/test.ts`) may lose one, and only where a
 JSON-client spec validates the same payload; a lost body anywhere else is
 marked.
+
+### On every supported Keycloak at once
+
+To run the suite on every supported Keycloak release, each on its own stack and
+all at the same time, run this from the repository root:
+
+```bash
+npm run test:e2e:side-by-side
+```
+
+It builds what the stacks need, starts them, runs the suite in a container on
+each and removes the stacks again. A full run of the default suite also checks
+the recorded payloads. The command exits with 0 only when every release passed.
+The stacks publish no ports, so your dev stack can keep running.
+
+Options go after `--`, and Playwright's own after a second `--`:
+
+```bash
+npm run test:e2e:side-by-side -- --keycloak 26.6,26.8            # only these minors
+npm run test:e2e:side-by-side -- --suite react                   # the React example's sign-in
+npm run test:e2e:side-by-side -- --keycloak 26.8 -- guarantees   # only guarantees.spec.ts
+```
+
+It needs `npm install` done, the JDK the provider build uses, Docker Compose
+2.24.4 or later and Docker's socket at `/var/run/docker.sock`. You don't need to
+install a browser: the first run pulls Playwright's image. Each Keycloak may use
+up to 2 GB of memory, on top of its database and a browser; if memory is short,
+name fewer minors. It doesn't run the steps above that need another overlay: the
+admin console tab, `start --optimized` and the comparison with a stock Keycloak.
+
+When a release fails, the command prints the end of the failing step's log. All
+logs, Keycloak's included, are in `e2e/test-results/side-by-side/<release>/`, for
+example `26.8.4`. The stack is removed after a failure and after Ctrl-C too. If
+the command is killed, its stacks stay; the next run on those releases refuses to
+start and prints the commands that remove them.
