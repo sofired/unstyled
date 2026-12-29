@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { test, expect, request as playwrightRequest, type APIRequestContext, type APIResponse } from "@playwright/test";
 import {
   AUTH_ENDPOINT,
@@ -9,14 +10,19 @@ import {
   authQuery,
   contractFormData,
   createTestUser,
+  deleteUserByUsername,
   executeActionsLink,
   lines,
   mailedLink,
   realmAdminApi,
   runCleanups,
   useMailCatcher,
+  userByUsername,
+  userRepresentation,
   type RealmPatch,
+  type TestUser,
 } from "./helpers.js";
+import type { UserProfileAttribute } from "@keycloak/keycloak-admin-client/lib/defs/userProfileMetadata.js";
 import { assertValidLoginPayload, errorTexts } from "./contract.js";
 import { withRealmPatch, type RealmSettings } from "./realm-patch.js";
 
@@ -86,6 +92,39 @@ async function useRealmMessages(locale: string, texts: Record<string, string>): 
     throw error;
   }
   return restore;
+}
+
+/**
+ * Declare the `locale` attribute in the realm's user profile, editable by the
+ * user, and return a function that puts the profile back.
+ */
+async function useLocaleInUserProfile(extra: UserProfileAttribute = {}): Promise<() => Promise<void>> {
+  const stored = () => admin("Reading the user profile", (c) => c.users.getProfile({ realm: REALM }));
+  const before = await stored();
+  if (before.attributes?.some(({ name }) => name === "locale")) throw new Error("The realm's user profile already declares locale");
+  const locale = { name: "locale", permissions: { view: ["admin", "user"], edit: ["admin", "user"] }, ...extra };
+  await admin("Adding locale to the user profile", (c) =>
+    c.users.updateProfile({ ...before, realm: REALM, attributes: [...(before.attributes ?? []), locale] }),
+  );
+  return async () => {
+    await admin("Restoring the user profile", (c) => c.users.updateProfile({ ...before, realm: REALM }));
+    expect(await stored(), "the restored user profile").toEqual(before);
+  };
+}
+
+/** The contract's form for `payload`, with the hidden `locale` field left out. */
+function withoutLocale(payload: Payload, input: Record<string, string>): Record<string, string> {
+  const { locale, ...form } = contractFormData(payload, input);
+  expect(locale, `the locale field on ${payload.page}`).toBe("de");
+  return form;
+}
+
+/** Sign in a user who has the update-profile action pending, and return that page. */
+async function signInToUpdateProfile(jsonClient: APIRequestContext, user: TestUser): Promise<Payload> {
+  const login = await page(jsonClient.get(`${AUTH_ENDPOINT}?${authQuery()}`));
+  const update = await page(jsonClient.post(login.actionUrl, { form: contractFormData(login, { username: user.username, password: user.password }) }));
+  expect(update.page).toBe("update-profile");
+  return update;
 }
 
 /** A value a request carries as key or token, which no switch URL may repeat. */
@@ -353,6 +392,111 @@ test.describe("Locale (JSON client)", () => {
       },
       { defaultLocale: "de" },
     );
+  });
+
+  test("registration sends the page's language in a hidden field, and Keycloak saves it for the user", async () => {
+    await withTwoLocales(async () => {
+      const username = `reg-locale-${randomUUID()}`;
+      const german = await client("de");
+      try {
+        const register = await page(german.get(`/realms/${REALM}/protocol/openid-connect/registrations?${authQuery()}`));
+        expect(register.page).toBe("register");
+        const field = (register.form.fields as Array<{ name: string }>).find(({ name }) => name === "locale");
+        expect(field).toMatchObject({ type: "hidden", value: "de" });
+
+        const input = {
+          username,
+          password: "Register-pass-1",
+          "password-confirm": "Register-pass-1",
+          email: `${username}@example.com`,
+          firstName: "Erika",
+          lastName: "Muster",
+        };
+        const done = await (await german.post(register.actionUrl, { form: contractFormData(register, input) })).json();
+        expect(new URL(done.redirect).searchParams.get("code"), JSON.stringify(done)).toBeTruthy();
+        expect((await userByUsername(username)).attributes?.locale).toEqual(["de"]);
+      } finally {
+        await runCleanups([() => german.dispose(), () => deleteUserByUsername(username)], "the registration locale test");
+      }
+    });
+  });
+
+  test("registration without the locale field succeeds, and Keycloak saves no language", async () => {
+    await withTwoLocales(async () => {
+      const username = `reg-no-locale-${randomUUID()}`;
+      const german = await client("de");
+      try {
+        const register = await page(german.get(`/realms/${REALM}/protocol/openid-connect/registrations?${authQuery()}`));
+        const input = {
+          username,
+          password: "Register-pass-1",
+          "password-confirm": "Register-pass-1",
+          email: `${username}@example.com`,
+          firstName: "Erika",
+          lastName: "Muster",
+        };
+        const done = await (await german.post(register.actionUrl, { form: withoutLocale(register, input) })).json();
+        expect(new URL(done.redirect).searchParams.get("code"), JSON.stringify(done)).toBeTruthy();
+        expect((await userByUsername(username)).attributes?.locale).toBeUndefined();
+      } finally {
+        await runCleanups([() => german.dispose(), () => deleteUserByUsername(username)], "the registration without locale test");
+      }
+    });
+  });
+
+  test("a profile update saves the locale field, and removes the saved language when the field is left out", async () => {
+    await withTwoLocales(async () => {
+      const cleanups: Array<() => Promise<unknown>> = [];
+      try {
+        cleanups.push(await useLocaleInUserProfile());
+        const user = await createTestUser(["UPDATE_PROFILE"]);
+        cleanups.push(user.remove);
+        const savedLanguage = async () => (await userRepresentation(user)).attributes?.locale;
+
+        const first = await client("de");
+        cleanups.push(() => first.dispose());
+        const update = await signInToUpdateProfile(first, user);
+        const field = (update.form.fields as Array<{ name: string }>).find(({ name }) => name === "locale");
+        expect(field).toMatchObject({ type: "hidden", value: "de" });
+        const saved = await (await first.post(update.actionUrl, { form: contractFormData(update, {}) })).json();
+        expect(new URL(saved.redirect).searchParams.get("code"), JSON.stringify(saved)).toBeTruthy();
+        expect(await savedLanguage()).toEqual(["de"]);
+
+        await admin("Requiring a second profile update", (c) => c.users.update({ id: user.id }, { requiredActions: ["UPDATE_PROFILE"] }));
+        const second = await client("de");
+        cleanups.push(() => second.dispose());
+        const again = await signInToUpdateProfile(second, user);
+        expect(await savedLanguage(), "the language before the second update").toEqual(["de"]);
+        const removed = await (await second.post(again.actionUrl, { form: withoutLocale(again, {}) })).json();
+        expect(new URL(removed.redirect).searchParams.get("code"), JSON.stringify(removed)).toBeTruthy();
+        expect(await savedLanguage()).toBeUndefined();
+      } finally {
+        await runCleanups(cleanups, "the profile update locale test");
+      }
+    });
+  });
+
+  test("a user profile that requires locale rejects a form without it", async () => {
+    await withTwoLocales(async () => {
+      const cleanups: Array<() => Promise<unknown>> = [];
+      try {
+        cleanups.push(await useLocaleInUserProfile({ required: { roles: ["user"] } }));
+        const user = await createTestUser(["UPDATE_PROFILE"]);
+        cleanups.push(user.remove);
+        const german = await client("de");
+        cleanups.push(() => german.dispose());
+
+        const update = await signInToUpdateProfile(german, user);
+        const rejected = await page(german.post(update.actionUrl, { form: withoutLocale(update, {}) }));
+        expect(rejected.page).toBe("update-profile");
+        expect(rejected.messages).toEqual([expect.objectContaining({ type: "error", key: "error-user-attribute-required" })]);
+
+        const done = await (await german.post(rejected.actionUrl, { form: contractFormData(rejected, {}) })).json();
+        expect(new URL(done.redirect).searchParams.get("code"), JSON.stringify(done)).toBeTruthy();
+      } finally {
+        await runCleanups(cleanups, "the required locale test");
+      }
+    });
   });
 
   test("ui_locales takes the first language of its list the realm has", async () => {

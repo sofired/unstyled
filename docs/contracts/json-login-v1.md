@@ -1247,6 +1247,20 @@ scopes). Each attribute becomes one field:
   `values`, `options`, `group` and the hints follow the attribute's
   configuration (see [`Field`](#field)).
 
+When the realm has internationalization enabled, the `locale` attribute is a
+`hidden` field whose `value` is the page's language, the same as
+`locale.current`. Submit it unchanged, like any `hidden` field, and Keycloak
+saves that language as the user's. Keycloak adds the attribute to `register`.
+The other pages have it only when the realm's user profile declares it, and
+`update-email` never does. The payload has no such field when the user may not
+change the attribute.
+
+Always submit the `locale` field. Keycloak normally accepts a form without it,
+but doesn't save the user's language, and a profile update removes the language
+saved earlier. If the realm's user profile makes `locale` required, Keycloak
+rejects the form instead: the page comes back with the error
+`error-user-attribute-required` in `messages`.
+
 `groups` lists the attribute groups the fields refer to, in order:
 `{ name, displayHeader?, displayDescription? }` with resolved text.
 

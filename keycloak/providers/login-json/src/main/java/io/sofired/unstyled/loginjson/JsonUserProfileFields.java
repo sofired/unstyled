@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.keycloak.forms.login.freemarker.model.AbstractUserProfileBean;
+import org.keycloak.models.UserModel;
 
 /**
  * Turns a user-profile page bean (update-profile, update-email, IdP review)
@@ -34,16 +35,26 @@ final class JsonUserProfileFields {
     );
 
     private final Function<String, MessageText> text;
+    private final String language;
 
-    /** @param text resolves {@code ${key}} message references, as Keycloak's {@code advancedMsg} does. */
-    JsonUserProfileFields(Function<String, MessageText> text) {
+    /**
+     * @param text resolves {@code ${key}} message references, as Keycloak's {@code advancedMsg} does
+     * @param language the page's language tag, or {@code null} when the realm has no internationalization
+     */
+    JsonUserProfileFields(Function<String, MessageText> text, String language) {
         this.text = text;
+        this.language = language;
     }
 
     List<Map<String, Object>> fields(AbstractUserProfileBean profile) {
         List<Map<String, Object>> fields = new ArrayList<>();
         for (AbstractUserProfileBean.Attribute attribute : profile.getAttributes()) {
-            fields.add(field(attribute));
+            if (!isPageLanguage(attribute)) {
+                fields.add(field(attribute));
+            } else if (!attribute.isReadOnly()) {
+                // Keycloak rejects a changed read-only attribute, and the user could not correct a hidden one.
+                fields.add(JsonContractSupport.formField(attribute.getName(), "hidden", null, false, null, language));
+            }
         }
         return fields;
     }
@@ -52,7 +63,7 @@ final class JsonUserProfileFields {
     List<Map<String, Object>> groups(AbstractUserProfileBean profile) {
         Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
         for (AbstractUserProfileBean.Attribute attribute : profile.getAttributes()) {
-            AbstractUserProfileBean.AttributeGroup group = attribute.getGroup();
+            AbstractUserProfileBean.AttributeGroup group = isPageLanguage(attribute) ? null : attribute.getGroup();
             if (group == null || group.getName() == null || groups.containsKey(group.getName())) {
                 continue;
             }
@@ -63,6 +74,15 @@ final class JsonUserProfileFields {
             groups.put(group.getName(), entry);
         }
         return new ArrayList<>(groups.values());
+    }
+
+    /**
+     * Whether this is the user's {@code locale} on a page that has a language.
+     * Keycloak's template never shows it: a hidden input saves the page's
+     * language as the user's.
+     */
+    private boolean isPageLanguage(AbstractUserProfileBean.Attribute attribute) {
+        return language != null && UserModel.LOCALE.equals(attribute.getName());
     }
 
     Map<String, Object> field(AbstractUserProfileBean.Attribute attribute) {

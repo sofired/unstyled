@@ -38,6 +38,11 @@ final class JsonLocaleBlock {
     private JsonLocaleBlock() {
     }
 
+    /** The page's language tag, or {@code null} when Keycloak built no locale model. */
+    static String language(Object model) {
+        return model instanceof LocaleBean bean && !isBlank(bean.getCurrentLanguageTag()) ? bean.getCurrentLanguageTag() : null;
+    }
+
     /**
      * The block, or {@code null} when Keycloak built no locale model.
      *
@@ -48,9 +53,11 @@ final class JsonLocaleBlock {
      *     {@code null} for a value that is not a URI
      */
     static Map<String, Object> from(Object model, boolean withUrls, UnaryOperator<String> absolute) {
-        if (!(model instanceof LocaleBean bean) || isBlank(bean.getCurrentLanguageTag())) {
+        String current = language(model);
+        if (current == null) {
             return null;
         }
+        LocaleBean bean = (LocaleBean) model;
         List<Map<String, Object>> supported = new ArrayList<>();
         List<LocaleBean.Locale> locales = bean.getSupported();
         if (locales != null) {
@@ -69,7 +76,7 @@ final class JsonLocaleBlock {
             }
         }
         Map<String, Object> block = new LinkedHashMap<>();
-        block.put("current", bean.getCurrentLanguageTag());
+        block.put("current", current);
         block.put("rtl", bean.isRtl());
         block.put("supported", supported);
         return block;

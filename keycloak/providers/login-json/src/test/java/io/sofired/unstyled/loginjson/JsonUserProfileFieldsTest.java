@@ -15,16 +15,16 @@ import org.keycloak.forms.login.freemarker.model.AbstractUserProfileBean;
 import org.keycloak.models.utils.FormMessage;
 
 final class JsonUserProfileFieldsTest {
+    private final JsonUserProfileFields fields = new JsonUserProfileFields(JsonUserProfileFieldsTest::resolve, null);
+
     /** Resolves ${key} to "[key]" so tests can see what was looked up. */
-    private final JsonUserProfileFields fields = new JsonUserProfileFields(
-        text -> {
-            if (!text.startsWith("${")) {
-                return MessageText.literal(text);
-            }
-            String key = text.substring(2, text.length() - 1);
-            return new MessageText("[" + key + "]", key, null);
+    private static MessageText resolve(String text) {
+        if (!text.startsWith("${")) {
+            return MessageText.literal(text);
         }
-    );
+        String key = text.substring(2, text.length() - 1);
+        return new MessageText("[" + key + "]", key, null);
+    }
 
     @Test
     void aPlainAttributeBecomesATextFieldNamedAfterIt() {
@@ -148,6 +148,55 @@ final class JsonUserProfileFieldsTest {
             fields.groups(profile)
         );
         assertEquals(3, fields.fields(profile).size());
+    }
+
+    @Test
+    void theLocaleAttributeIsAHiddenFieldWithThePagesLanguage() {
+        AbstractUserProfileBean.AttributeGroup group = group("preferences", "Preferences", null);
+        AbstractUserProfileBean.Attribute locale = attribute("locale", "${locale}", Map.of());
+        when(locale.getValue()).thenReturn("en");
+        when(locale.getGroup()).thenReturn(group);
+        AbstractUserProfileBean profile = mock(AbstractUserProfileBean.class);
+        when(profile.getAttributes()).thenReturn(List.of(locale));
+
+        JsonUserProfileFields german = new JsonUserProfileFields(JsonUserProfileFieldsTest::resolve, "de");
+        assertEquals(List.of(JsonContractSupport.formField("locale", "hidden", null, false, null, "de")), german.fields(profile));
+        // A group of hidden fields only has nothing to head.
+        assertEquals(List.of(), german.groups(profile));
+
+        // One the user may not change is left out: submitting the page's language could be refused.
+        when(locale.isReadOnly()).thenReturn(true);
+        assertEquals(List.of(), german.fields(profile));
+        assertEquals(List.of(), german.groups(profile));
+        when(locale.isReadOnly()).thenReturn(false);
+
+        // Without internationalization it is an attribute like any other.
+        Map<String, Object> plain = fields.fields(profile).get(0);
+        assertEquals("text", plain.get("type"));
+        assertEquals("en", plain.get("value"));
+        assertEquals(1, fields.groups(profile).size());
+    }
+
+    @Test
+    void registrationAndProfilePagesSendThePagesLanguageAsTheLocaleField() {
+        AbstractUserProfileBean.Attribute locale = attribute("locale", "${locale}", Map.of());
+        AbstractUserProfileBean profile = mock(AbstractUserProfileBean.class);
+        when(profile.getAttributes()).thenReturn(List.of(locale));
+        Map<String, Object> attributes = Map.of(
+            "profile", profile,
+            "locale", JsonLocaleBlockTest.localeBean("de", "http://localhost:8080/step", "en", "de")
+        );
+
+        for (Map<String, Object> details : List.of(
+            builder(attributes).buildRegisterDetails(),
+            builder(attributes).buildUserProfileDetails(LoginFormsPages.LOGIN_UPDATE_PROFILE),
+            builder(attributes).buildUserProfileDetails(LoginFormsPages.IDP_REVIEW_USER_PROFILE)
+        )) {
+            Map<?, ?> field = (Map<?, ?>) ((List<?>) ((Map<?, ?>) details.get("form")).get("fields")).get(0);
+            assertEquals("locale", field.get("name"));
+            assertEquals("hidden", field.get("type"));
+            assertEquals("de", field.get("value"));
+        }
     }
 
     @Test
