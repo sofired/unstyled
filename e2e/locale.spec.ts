@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { test, expect, request as playwrightRequest, type APIRequestContext, type APIResponse } from "@playwright/test";
 import {
   AUTH_ENDPOINT,
@@ -359,7 +360,7 @@ test.describe("Locale (JSON client)", () => {
 
   test("registration sends the page's language in a hidden field, and Keycloak saves it for the user", async () => {
     await withTwoLocales(async () => {
-      const username = `reg-locale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const username = `reg-locale-${randomUUID()}`;
       const german = await client("de");
       try {
         const register = await page(german.get(`/realms/${REALM}/protocol/openid-connect/registrations?${authQuery()}`));
