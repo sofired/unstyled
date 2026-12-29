@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { SpaPage } from "@sofired/unstyled-keycloak-client";
+import { english } from "./fieldwork/english";
 
 export type FieldOf = NonNullable<SpaPage["form"]>["fields"][number];
 
@@ -29,6 +30,7 @@ export function Field({ id, field, inputMode, pattern, showRequired, passwordVis
   };
   const password = field.type === "password";
   const label = field.label ?? field.name;
+  const visibilityLabel = field.showLabel && field.hideLabel && (showPassword ? field.hideLabel : field.showLabel);
   const input =
     field.type === "select" ? (
       <select {...common} defaultValue={field.value}>
@@ -44,18 +46,22 @@ export function Field({ id, field, inputMode, pattern, showRequired, passwordVis
     );
   return (
     <div className={field.type === "checkbox" ? "field field-checkbox" : "field"}>
-      <label htmlFor={id}>
+      <label id={`${id}-label`} htmlFor={id}>
         {label}
-        {showRequired && field.required && <span className="field-required" aria-hidden="true"> Required</span>}
+        {showRequired && field.required && <> <span className="field-required" {...english} aria-hidden="true">Required</span></>}
       </label>
       {helpBeforeId && <small id={helpBeforeId}>{field.helpTextBefore}</small>}
-      {password && passwordVisible === undefined ? (
+      {password && passwordVisible === undefined && visibilityLabel ? (
         <div className="password-entry">
           {input}
           <button type="button" className="password-visibility" aria-controls={id}
-            aria-label={`${showPassword ? "Hide" : "Show"} ${label}`}
+            aria-label={visibilityLabel} aria-describedby={`${id}-label`} title={visibilityLabel}
             onClick={() => setShowPassword(!showPassword)}>
-            {showPassword ? "Hide" : "Show"}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              {showPassword && <path d="m4 4 16 16" />}
+            </svg>
           </button>
         </div>
       ) : input}

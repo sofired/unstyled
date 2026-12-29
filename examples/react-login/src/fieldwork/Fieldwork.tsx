@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { LoginContent } from "../LoginContent";
 import { useLoginFlow } from "../useLoginFlow";
 import { demoAuthorizationUrl, directDemoEntry } from "./demoAuth";
+import { english } from "./english";
 import { useDemoRecovery } from "./useDemoRecovery";
 
 export function Fieldwork() {
@@ -52,15 +53,23 @@ export function Fieldwork() {
   }
 
   const title = notice?.title ?? flow.title;
-  const focusHeading = !complete && (Boolean(notice) || page?.page === "expired");
+  const focusHeading = !complete && (Boolean(notice) || page?.page === "expired" || page?.page === "info");
   useEffect(() => {
     document.title = `${title} | Fieldwork`;
     if (focusHeading) heading.current?.focus();
   }, [title, focusHeading]);
 
+  const locale = notice ? undefined : flow.locale;
+  const language = locale?.current ?? "en";
+  const direction = locale?.rtl ? "rtl" : "ltr";
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = direction;
+  }, [language, direction]);
+
   return (
     <div className={registration ? "fieldwork fieldwork-registration" : "fieldwork"}>
-      <header className="fieldwork-header">
+      <header className="fieldwork-header" {...english}>
         <div className="fieldwork-bar">
           <span className="fieldwork-wordmark">
             <span className="fieldwork-mark" aria-hidden="true" />

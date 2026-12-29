@@ -1,5 +1,6 @@
 import { useEffect, useRef, type FormEventHandler } from "react";
 import type { LoginState } from "@sofired/unstyled-keycloak-client";
+import { english } from "./fieldwork/english";
 import { Step } from "./Step";
 import type { LoginFlow } from "./useLoginFlow";
 
@@ -44,9 +45,10 @@ function Notice({ state, showStatus }: { state: LoginState; showStatus: boolean 
   return (
     <>
       {/* Always mounted, so a screen reader announces each change of its text. */}
-      {showStatus && <p role="status" className="status">{status}</p>}
+      {showStatus && <p role="status" className="status" {...english}>{status}</p>}
       {error && (
-        <div className="alert retry-notice">
+        // An expired session's message is Keycloak's own text.
+        <div className="alert retry-notice" {...(error.code === "expired-or-invalid" ? undefined : english)}>
           <span role="alert">{error.message}</span>
           {retry && <button ref={retryButton} onClick={() => void retry()}>Retry</button>}
         </div>
@@ -64,7 +66,7 @@ function SignInLinks({ links }: { links: NonNullable<LoginState["links"]> }) {
         const recovery = link.type === "reset-credentials";
         return (
           <li key={i} className={provider ? "provider-link" : recovery ? "recovery-link" : undefined}>
-            <a href={link.href}>{provider ? `Sign in with ${link.label}` : link.label}</a>
+            <a href={link.href}>{provider ? <span {...english}>Sign in with <bdi>{link.label}</bdi></span> : link.label}</a>
           </li>
         );
       })}

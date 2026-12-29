@@ -1,6 +1,7 @@
 import { useEffect, useRef, type FormEventHandler } from "react";
 import type { LoginState } from "@sofired/unstyled-keycloak-client";
 import { Field } from "./Field";
+import { english } from "./fieldwork/english";
 import { RegistrationFields } from "./fieldwork/RegistrationFields";
 import { SignInActions } from "./fieldwork/SignInActions";
 import { presentStep, type StepState } from "./fieldwork/stepPresentation";
@@ -43,7 +44,8 @@ export function Step({ state, onSubmit, recoveryLink }: {
 
   const actions = presentation.actions.map((action, index) => (
     <button key={index} name={action.name || undefined} className={action.primary ? "primary" : "secondary"}
-      disabled={submitting} aria-busy={action.primary && presentation.signInProgress ? true : undefined}>
+      disabled={submitting} aria-busy={action.primary && presentation.signInProgress ? true : undefined}
+      {...(action.primary && presentation.signInProgress ? english : undefined)}>
       {action.label}
     </button>
   ));
@@ -54,7 +56,7 @@ export function Step({ state, onSubmit, recoveryLink }: {
         <p key={index} role="alert" className="alert" tabIndex={-1} ref={index === 0 ? errorSummary : undefined}>{text}</p>
       ))}
       {presentation.notes.map((text, index) => <p key={index} role="status" className="note">{text}</p>)}
-      {presentation.intro && <p className="recovery-intro">{presentation.intro}</p>}
+      {presentation.intro && <p className="recovery-intro" {...english}>{presentation.intro}</p>}
       {/* The client reads the native submit event, including the pressed button. */}
       {(page.form || actions.length > 0) && <form ref={form} onSubmit={validation.submit} onInput={validation.edit}>
         {registration

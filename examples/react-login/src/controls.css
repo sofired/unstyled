@@ -8,7 +8,7 @@
   :root { --error: #fca5a5; --error-bg: #3b1219; }
 }
 *, ::before, ::after { box-sizing: border-box; }
-body { margin: 0; }
+body { margin: 0; overflow-wrap: anywhere; }
 h1 { margin: 0 0 1.5rem; font-size: 2rem; line-height: 1.15; letter-spacing: -0.03em; text-wrap: balance; }
 p { margin: 0 0 1rem; }
 .alert, .note, .status { padding: 0.65rem 0.9rem; border-radius: 8px; }
@@ -18,7 +18,7 @@ p { margin: 0 0 1rem; }
 .note, .status { color: var(--info); background: var(--info-bg); }
 /* A warning triangle, drawn in CSS: errors are not told by colour alone, and no text is added. */
 .alert::before, .field-error::before {
-  content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.45em;
+  content: ""; display: inline-block; width: 0.9em; height: 0.9em; margin-inline-end: 0.45em;
   background: currentColor; clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 .field { display: grid; gap: 0.35rem; margin-bottom: 1rem; }
@@ -36,16 +36,18 @@ input[readonly] { background: transparent; border-style: dashed; }
 .password-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
 .password-entry .password-visibility {
   margin: 0; min-width: 44px; min-height: 44px; padding: 0.35rem 0.65rem;
-  background: var(--info-bg); color: var(--brand); border: 1px solid transparent; font-size: 0.875rem;
+  background: var(--info-bg); color: var(--brand); border: 1px solid transparent;
 }
+.password-visibility svg { display: block; width: 1.5rem; margin: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .password-visibility:hover { border-color: var(--brand); }
 [aria-invalid] { border-color: var(--error); }
 .field-error { color: var(--error); font-size: 0.875rem; font-weight: 600; }
 button {
-  padding: 0.75rem 1.25rem; margin: 0.25rem 0.5rem 0.5rem 0; font: inherit; font-weight: 700;
+  padding: 0.75rem 1.25rem; margin-block: 0.25rem 0.5rem; margin-inline: 0 0.5rem;
+  font: inherit; font-weight: 700;
   border: 2px solid var(--brand); border-radius: var(--radius-input); cursor: pointer;
 }
-button.primary { width: 100%; margin-right: 0; color: var(--surface); background: var(--brand); }
+button.primary { width: 100%; margin-inline-end: 0; color: var(--surface); background: var(--brand); }
 button.primary:hover:not(:disabled) { background: var(--brand-strong); border-color: var(--brand-strong); }
 button.secondary, .alert button { color: var(--brand); background: transparent; }
 button.secondary:hover:not(:disabled) { background: var(--info-bg); }

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import type { FieldOf } from "../Field";
+import { english } from "./english";
 
 const registrationProfileFields = new Set(["firstName", "lastName", "email"]);
 type RegistrationPanel = "Profile" | "Account";
@@ -19,7 +20,7 @@ export function RegistrationFields({ fields, actions, submitting, reenterPasswor
   const account = visible.filter(({ field }) => !registrationProfileFields.has(field.name));
   const passwordStep = account.every(({ field }) => field.name === "password" || field.name === "password-confirm");
   const profileRejected = profile.some(({ hasError }) => hasError);
-  const passwordCount = fields.filter(({ field }) => field.type === "password").length;
+  const showLabel = fields.find(({ field }) => field.type === "password")?.field.showLabel;
   const [showPasswords, setShowPasswords] = useState(false);
   const [panel, setPanel] = useState<RegistrationPanel>(() => account.some(({ hasError }) => hasError) &&
     !profileRejected ? "Account" : "Profile");
@@ -103,10 +104,10 @@ export function RegistrationFields({ fields, actions, submitting, reenterPasswor
     setPanel("Profile");
   }
 
-  const passwordVisibility = passwordCount > 0 && (
+  const passwordVisibility = showLabel && (
     <label className="registration-password-visibility">
       <input type="checkbox" checked={showPasswords} onChange={(event) => setShowPasswords(event.currentTarget.checked)} />
-      {passwordCount === 1 ? "Show password" : "Show passwords"}
+      {showLabel}
     </label>
   );
 
@@ -119,25 +120,25 @@ export function RegistrationFields({ fields, actions, submitting, reenterPasswor
     <>
       {hidden.map(({ render }) => render(showPasswords))}
       <fieldset className="registration-panel" hidden={panel !== "Profile"} ref={profilePanel} onInvalid={revealInvalid}>
-        <legend tabIndex={-1}><span>Step 1 of 2</span> Profile</legend>
-        {returnedToProfile && <p className="note registration-restart">Refreshing clears unsent details. Enter them again to continue.</p>}
+        <legend tabIndex={-1} {...english}><span>Step 1 of 2</span> Profile</legend>
+        {returnedToProfile && <p className="note registration-restart" {...english}>Refreshing clears unsent details. Enter them again to continue.</p>}
         <div className="profile-grid">{profile.map(({ render }) => render(showPasswords))}</div>
         {panel === "Profile" && (
           <div className="auth-actions">
-            <button type="submit" formNoValidate className="primary" onClick={continueToAccount} disabled={submitting}>
+            <button type="submit" formNoValidate className="primary" {...english} onClick={continueToAccount} disabled={submitting}>
               {passwordStep ? "Continue to password" : "Continue to account"}
             </button>
           </div>
         )}
       </fieldset>
       <fieldset className="registration-panel" hidden={panel !== "Account"} ref={accountPanel}>
-        <legend tabIndex={-1}><span>Step 2 of 2</span> {passwordStep ? "Password" : "Account details"}</legend>
-        {reenterPassword && <p className="note">Re-enter your password and confirmation to finish registering.</p>}
+        <legend tabIndex={-1} {...english}><span>Step 2 of 2</span> {passwordStep ? "Password" : "Account details"}</legend>
+        {reenterPassword && <p className="note" {...english}>Re-enter your password and confirmation to finish registering.</p>}
         {account.map(({ render }) => render(showPasswords))}
         {passwordVisibility}
         {panel === "Account" && (
           <div className="auth-actions registration-actions">
-            <button type="button" className="secondary" onClick={backToProfile} disabled={submitting}>
+            <button type="button" className="secondary" {...english} onClick={backToProfile} disabled={submitting}>
               Back to profile
             </button>
             {actions}
