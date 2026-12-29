@@ -142,9 +142,10 @@ lists every field. Read it in this order:
    `"browser"`: send the browser to `browserUrl`, or show `messages` when
    there is none. See [SPA hand-off](contracts/json-login-v1.md#spa-hand-off).
 4. **`messages` and `fieldErrors`**: see [Errors](#errors).
-5. **The page's content**: `title` for the heading, then `form`, `links`, and
-   the page-specific blocks. On an `info` page the title can be the message
-   itself; [show it once](contracts/json-login-v1.md#a-title-that-repeats-the-message).
+5. **The page's content**: `title` for the heading (it can contain HTML:
+   [show it as text or sanitize it](contracts/json-login-v1.md#titles-can-contain-html)),
+   then `form`, `links`, and the page-specific blocks. On an `info` page the
+   title can be the message itself; [show it once](contracts/json-login-v1.md#a-title-that-repeats-the-message).
 
 **Forms.** `form.fields` is the whole form. Render each `Field` by its `type`
 (`text`, `password`, `hidden`, `checkbox`, `select`, `radio` and so on; see
@@ -170,7 +171,7 @@ Submit a form as follows:
 - Submit one request at a time. A second POST with the same `session_code`
   races the first.
 
-**Your own wording.** Titles, labels and button texts come ready to show, in
+**Your own wording.** Titles, labels and button texts come already worded, in
 the user's language. To write your own, match on the message key beside it
 (`titleKey`, `labelKey`, `submitLabelKey`) together with `page`, and fall back
 to the text for a key you don't know. See
@@ -524,5 +525,6 @@ Without the helper, your SPA does each of them itself.
 The fixture also holds to these rules, which the contract states where they
 belong: read `contractVersion` first and don't interpret an unknown one;
 follow a link only as a top-level navigation, never with `fetch`; show text
-from a payload as text, never as markup (`terms.text` may contain HTML); and
-remove an action-token `flow` from the address bar before fetching it.
+from a payload as text, never as unsanitized markup (`title` and `terms.text`
+may contain HTML); and remove an action-token `flow` from the address bar before
+fetching it.

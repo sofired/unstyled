@@ -419,7 +419,7 @@
     },
     "title": {
       "type": "string",
-      "description": "The page's heading, as Keycloak's own page words it. Plain text, except on an info page titled with its messages: that title is their text as sent, which may contain HTML. Show it as text."
+      "description": "The page's heading, as Keycloak's own page words it. Any title may contain HTML from a realm's message overrides, or values a user typed. Show it as text, or sanitize it before rendering it as HTML."
     },
     "titleKey": {
       "$ref": "#/$defs/messageKey"
