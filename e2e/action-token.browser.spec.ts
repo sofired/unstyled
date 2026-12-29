@@ -90,6 +90,7 @@ test.describe("Email action-token links (browser)", () => {
       // Keycloak confirms on an info page with no continuation (the client
       // has no base URL), which the SPA renders as the end of the flow.
       await expect(page.getByTestId("status")).toHaveText("Finished: info");
+      await expect(page.getByTestId("heading")).toHaveText("Account updated");
       await expect(page.getByTestId("messages")).toHaveText("Your account has been updated.");
       await expect(page.locator('[data-error="1"]')).toHaveCount(0);
 
@@ -153,6 +154,7 @@ test.describe("Email action-token links (browser)", () => {
       const proceed = await page.getByTestId("link-proceed").getAttribute("href");
       await page.getByTestId("link-proceed").click();
       await expect(page.getByTestId("status")).toHaveText("Finished: info");
+      await expect(page.getByTestId("heading")).toHaveText("Email address verified");
       await expect(page.getByTestId("messages")).toHaveText("Your email address has been verified.");
       // Narrowing does not reach into the callback, so take the id first.
       const { id } = user;

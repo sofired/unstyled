@@ -24,22 +24,23 @@ final class JsonAuthenticatorPageBuilder {
     Map<String, Object> buildTotpLoginDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_TOTP.name());
+        JsonContractSupport.putTitle(details, support.message("doLogIn"));
         details.put("links", support.signInLinks(true));
         TotpLoginBean totpLogin = context.findAttributeValue(TotpLoginBean.class);
         AuthenticationContextBean authContext = context.findAttributeValue(AuthenticationContextBean.class);
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doLogIn}"));
+        support.message("doLogIn").putIn(form, "submitLabel");
 
         List<Map<String, Object>> fields = new ArrayList<>();
         // OTPFormAuthenticator reads the code from "otp" (login-otp.ftl).
         // Keycloak reports a wrong code under "totp"; PageMessages
         // puts that under fieldErrors.otp so it matches this field. Never echo it.
-        fields.add(JsonContractSupport.formField("otp", "text", support.resolveText("${loginOtpOneTime}"), true, "one-time-code", null));
+        fields.add(JsonContractSupport.formField("otp", "text", support.message("loginOtpOneTime"), true, "one-time-code", null));
 
         if (totpLogin != null && totpLogin.getUserOtpCredentials() != null && totpLogin.getUserOtpCredentials().size() > 1) {
-            fields.add(JsonContractSupport.formField("selectedCredentialId", "select", support.resolveText("${loginCredential}"), true, null, totpLogin.getSelectedCredentialId()));
+            fields.add(JsonContractSupport.formField("selectedCredentialId", "select", support.message("loginCredential"), true, null, totpLogin.getSelectedCredentialId()));
 
             List<Map<String, Object>> options = new ArrayList<>();
             for (TotpLoginBean.OTPCredential credential : totpLogin.getUserOtpCredentials()) {
@@ -78,12 +79,13 @@ final class JsonAuthenticatorPageBuilder {
     Map<String, Object> buildResetOtpDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_RESET_OTP.name());
+        JsonContractSupport.putTitle(details, support.message("doLogIn"));
         TotpLoginBean devices = context.attributes().get("configuredOtpCredentials") instanceof TotpLoginBean bean ? bean : null;
         if (devices == null || devices.getUserOtpCredentials() == null || devices.getUserOtpCredentials().isEmpty()) {
             details.put("handoff", "browser");
             return details;
         }
-        details.put("instruction", support.resolveText("${otp-reset-description}"));
+        support.message("otp-reset-description").putIn(details, "instruction");
 
         List<Map<String, Object>> options = new ArrayList<>();
         for (TotpLoginBean.OTPCredential credential : devices.getUserOtpCredentials()) {
@@ -94,14 +96,14 @@ final class JsonAuthenticatorPageBuilder {
             options.add(option);
         }
         Map<String, Object> field = JsonContractSupport.formField(
-            "selectedCredentialId", "radio", support.resolveText("${otp-reset-description}"), true, null,
+            "selectedCredentialId", "radio", support.message("otp-reset-description"), true, null,
             devices.getSelectedCredentialId()
         );
         field.put("options", options);
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         form.put("fields", List.of(field));
         details.put("form", form);
         return details;
@@ -110,6 +112,7 @@ final class JsonAuthenticatorPageBuilder {
     Map<String, Object> buildTotpConfigDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
         details.put("pageId", LoginFormsPages.LOGIN_CONFIG_TOTP.name());
+        JsonContractSupport.putTitle(details, support.message("loginTotpTitle"));
         TotpBean totp = context.findAttributeValue(TotpBean.class);
 
         if (totp != null) {
@@ -119,33 +122,24 @@ final class JsonAuthenticatorPageBuilder {
         // Mirrors login-config-totp.ftl: the code, the hidden secret and mode
         // UpdateTotp reads back, the device label, and "sign out other devices".
         List<Map<String, Object>> fields = new ArrayList<>();
-        fields.add(JsonContractSupport.formField("totp", "text", support.resolveText("${authenticatorCode}"), true, "one-time-code", null));
+        fields.add(JsonContractSupport.formField("totp", "text", support.message("authenticatorCode"), true, "one-time-code", null));
         if (totp != null) {
             fields.add(JsonContractSupport.formField("totpSecret", "hidden", null, true, null, totp.getTotpSecret()));
         }
         if (context.attributes().get("mode") instanceof String mode && !mode.isBlank()) {
             fields.add(JsonContractSupport.formField("mode", "hidden", null, false, null, mode));
         }
-        fields.add(JsonContractSupport.formField("userLabel", "text", support.resolveText("${loginTotpDeviceName}"), false, null, support.firstFormValue("userLabel")));
-        Map<String, Object> logoutSessions = JsonContractSupport.formField(
-            "logout-sessions", "checkbox", support.resolveText("${logoutOtherSessions}"), false, null, "on"
-        );
-        logoutSessions.put("checked", true);
-        fields.add(logoutSessions);
+        fields.add(JsonContractSupport.formField("userLabel", "text", support.message("loginTotpDeviceName"), false, null, support.firstFormValue("userLabel")));
+        fields.add(support.logoutSessionsField());
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doSubmit}"));
+        support.message("doSubmit").putIn(form, "submitLabel");
         form.put("fields", fields);
         details.put("form", form);
 
         if (context.attributes().containsKey("isAppInitiatedAction")) {
-            details.put("secondaryActions", List.of(Map.of(
-                "name", "cancel-aia",
-                "type", "submit",
-                "label", support.resolveText("${doCancel}"),
-                "value", "true"
-            )));
+            details.put("secondaryActions", List.of(cancelAia("doCancel")));
         }
         return details;
     }
@@ -160,6 +154,7 @@ final class JsonAuthenticatorPageBuilder {
      */
     Map<String, Object> buildWebAuthnRegisterDetails(String template) {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("webauthn-registration-title"));
         details.put("mode", "register");
 
         Map<String, Object> publicKey = JsonWebAuthnOptions.creationOptions(context.attributes());
@@ -177,28 +172,24 @@ final class JsonAuthenticatorPageBuilder {
         fields.add(hidden("transports"));
         fields.add(hidden("error"));
         fields.add(JsonContractSupport.formField(
-            "authenticatorLabel", "text", support.resolveText("${webauthn-registration-init-label-prompt}"), false, null,
+            "authenticatorLabel", "text", support.message("webauthn-registration-init-label-prompt"), false, null,
             JsonContractSupport.firstNonBlank(
                 support.firstFormValue("authenticatorLabel"),
-                support.resolveText("${webauthn-registration-init-label}")
+                support.message("webauthn-registration-init-label").text()
             )
         ));
-        Map<String, Object> logoutSessions = JsonContractSupport.formField(
-            "logout-sessions", "checkbox", support.resolveText("${logoutOtherSessions}"), false, null, "on"
-        );
-        logoutSessions.put("checked", true);
-        fields.add(logoutSessions);
+        fields.add(support.logoutSessionsField());
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doRegisterSecurityKey}"));
+        support.message("doRegisterSecurityKey").putIn(form, "submitLabel");
         form.put("fields", fields);
         details.put("form", form);
 
         // webauthn-register.ftl offers cancel only for an application-initiated
         // action that is not a retry after an error.
         if (context.attributes().containsKey("isAppInitiatedAction") && !context.attributes().containsKey("isSetRetry")) {
-            details.put("secondaryActions", List.of(cancelAia()));
+            details.put("secondaryActions", List.of(cancelAia("doCancel")));
         }
 
         if (context.formData() != null && !context.formData().isEmpty()) {
@@ -219,6 +210,7 @@ final class JsonAuthenticatorPageBuilder {
      */
     Map<String, Object> buildWebAuthnDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("webauthn-login-title"));
         WebAuthnAuthenticatorsBean authenticatorsBean = context.findAttributeValue(WebAuthnAuthenticatorsBean.class);
 
         Map<String, Object> publicKey = JsonWebAuthnOptions.requestOptions(context.attributes(), authenticatorsBean);
@@ -236,7 +228,7 @@ final class JsonAuthenticatorPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${webauthn-doAuthenticate}"));
+        support.message("webauthn-doAuthenticate").putIn(form, "submitLabel");
         form.put("fields", List.of(
             hidden("clientDataJSON"),
             hidden("authenticatorData"),
@@ -252,7 +244,7 @@ final class JsonAuthenticatorPageBuilder {
             for (WebAuthnAuthenticatorsBean.WebAuthnAuthenticatorBean authenticator : authenticatorsBean.getAuthenticators()) {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("credentialId", authenticator.getCredentialId());
-                entry.put("label", support.resolveText(authenticator.getLabel()));
+                support.text(authenticator.getLabel()).putIn(entry, "label");
                 entry.put("createdAt", authenticator.getCreatedAt());
                 if (authenticator.getTransports() != null) {
                     entry.put("transports", authenticator.getTransports().getDisplayNameProperties());
@@ -279,6 +271,7 @@ final class JsonAuthenticatorPageBuilder {
      */
     Map<String, Object> buildWebAuthnErrorDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("webauthn-error-title"));
 
         String execution = context.execution();
         if (execution == null || execution.isBlank()) {
@@ -288,7 +281,7 @@ final class JsonAuthenticatorPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doTryAgain}"));
+        support.message("doTryAgain").putIn(form, "submitLabel");
         form.put("fields", List.of(
             JsonContractSupport.formField("authenticationExecution", "hidden", null, true, null, execution),
             JsonContractSupport.formField("isSetRetry", "hidden", null, true, null, "retry")
@@ -296,7 +289,7 @@ final class JsonAuthenticatorPageBuilder {
         details.put("form", form);
 
         if (context.attributes().containsKey("isAppInitiatedAction")) {
-            details.put("secondaryActions", List.of(cancelAia()));
+            details.put("secondaryActions", List.of(cancelAia("doCancel")));
         }
         return details;
     }
@@ -318,23 +311,19 @@ final class JsonAuthenticatorPageBuilder {
         return JsonContractSupport.formField(name, "hidden", null, false, null, value);
     }
 
-    private Map<String, Object> cancelAia() {
-        Map<String, Object> action = new LinkedHashMap<>();
-        action.put("name", "cancel-aia");
-        action.put("type", "submit");
-        action.put("label", support.resolveText("${doCancel}"));
-        action.put("value", "true");
-        return action;
+    private Map<String, Object> cancelAia(String labelKey) {
+        return JsonContractSupport.secondaryAction("cancel-aia", "true", support.message(labelKey));
     }
 
     Map<String, Object> buildSelectAuthenticatorDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("loginChooseAuthenticator"));
         AuthenticationContextBean authContext = context.findAttributeValue(AuthenticationContextBean.class);
 
         Map<String, Object> field = JsonContractSupport.formField(
             "authenticationExecution",
             "select",
-            support.resolveText("${loginChooseAuthenticator}"),
+            support.message("loginChooseAuthenticator"),
             true,
             null,
             support.firstFormValue("authenticationExecution")
@@ -358,13 +347,13 @@ final class JsonAuthenticatorPageBuilder {
                 entry.put("displayName", option.getDisplayName());
                 entry.put("helpText", option.getHelpText());
                 entry.put("iconCssClass", option.getIconCssClass());
-                entry.put("label", messageKey(option.getDisplayName()));
-                entry.put("description", messageKey(option.getHelpText()));
+                messageKey(option.getDisplayName()).putIn(entry, "label");
+                messageKey(option.getHelpText()).putIn(entry, "description");
                 options.add(entry);
 
                 Map<String, Object> choice = new LinkedHashMap<>();
                 choice.put("value", option.getAuthExecId());
-                choice.put("label", messageKey(option.getDisplayName()));
+                messageKey(option.getDisplayName()).putIn(choice, "label");
                 fieldOptions.add(choice);
             }
             details.put("options", options);
@@ -372,7 +361,7 @@ final class JsonAuthenticatorPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doContinue}"));
+        support.message("doContinue").putIn(form, "submitLabel");
         form.put("fields", List.of(field));
         details.put("form", form);
 
@@ -381,6 +370,7 @@ final class JsonAuthenticatorPageBuilder {
 
     Map<String, Object> buildRecoveryCodeInputDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("auth-recovery-code-header"));
         RecoveryAuthnCodeInputLoginBean bean = context.findAttributeValue(RecoveryAuthnCodeInputLoginBean.class);
 
         if (bean != null) {
@@ -389,15 +379,15 @@ final class JsonAuthenticatorPageBuilder {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${doLogIn}"));
+        support.message("doLogIn").putIn(form, "submitLabel");
         form.put("fields", List.of(
             JsonContractSupport.formField(
                 "recoveryCodeInput",
                 "text",
                 // As the template: "Recovery code #N", with the number Keycloak asks for.
                 bean != null
-                    ? support.formatMessage("auth-recovery-code-prompt", String.valueOf(bean.getCodeNumber()))
-                    : support.resolveText("${recovery-authn-codes-display-name}"),
+                    ? support.message("auth-recovery-code-prompt", String.valueOf(bean.getCodeNumber()))
+                    : support.message("recovery-authn-codes-display-name"),
                 true,
                 "one-time-code",
                 support.firstFormValue("recoveryCodeInput")
@@ -425,6 +415,7 @@ final class JsonAuthenticatorPageBuilder {
      */
     Map<String, Object> buildRecoveryCodesConfigDetails() {
         Map<String, Object> details = new LinkedHashMap<>(support.buildCommonContext());
+        JsonContractSupport.putTitle(details, support.message("recovery-code-config-header"));
         RecoveryAuthnCodesBean bean = context.findAttributeValue(RecoveryAuthnCodesBean.class);
         if (bean == null) {
             details.put("handoff", "browser");
@@ -436,43 +427,32 @@ final class JsonAuthenticatorPageBuilder {
         List<Map<String, Object>> fields = new ArrayList<>();
         fields.add(hidden("generatedRecoveryAuthnCodes", bean.getGeneratedRecoveryAuthnCodesAsString()));
         fields.add(hidden("generatedAt", String.valueOf(bean.getGeneratedAt())));
-        fields.add(hidden("userLabel", support.resolveText("${recovery-codes-label-default}")));
+        fields.add(hidden("userLabel", support.message("recovery-codes-label-default").text()));
         fields.add(JsonContractSupport.formField(
             "kcRecoveryCodesConfirmationCheck", "checkbox",
-            support.resolveText("${recovery-codes-confirmation-message}"), true, null, "on"
+            support.message("recovery-codes-confirmation-message"), true, null, "on"
         ));
-        Map<String, Object> logoutSessions = JsonContractSupport.formField(
-            "logout-sessions", "checkbox", support.resolveText("${logoutOtherSessions}"), false, null, "on"
-        );
-        logoutSessions.put("checked", true);
-        fields.add(logoutSessions);
+        fields.add(support.logoutSessionsField());
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", support.resolveText("${recovery-codes-action-complete}"));
+        support.message("recovery-codes-action-complete").putIn(form, "submitLabel");
         form.put("fields", fields);
         details.put("form", form);
 
         if (context.attributes().containsKey("isAppInitiatedAction")) {
-            Map<String, Object> cancel = cancelAia();
-            cancel.put("label", support.resolveText("${recovery-codes-action-cancel}"));
-            details.put("secondaryActions", List.of(cancel));
+            details.put("secondaryActions", List.of(cancelAia("recovery-codes-action-cancel")));
         }
         return details;
     }
 
     /** A Keycloak message key resolved, as the templates' {@code msg(key)}; null stays null. */
-    private String messageKey(String key) {
-        return key == null || key.isBlank() ? null : support.resolveText("${" + key + "}");
+    private MessageText messageKey(String key) {
+        return key == null || key.isBlank() ? MessageText.literal(null) : support.message(key);
     }
 
     private Map<String, Object> tryAnotherWay() {
-        Map<String, Object> action = new LinkedHashMap<>();
-        action.put("name", "tryAnotherWay");
-        action.put("type", "submit");
-        action.put("label", support.resolveText("${doTryAnotherWay}"));
-        action.put("value", "on");
-        return action;
+        return JsonContractSupport.secondaryAction("tryAnotherWay", "on", support.message("doTryAnotherWay"));
     }
 
     private Map<String, Object> buildTotpSetup(TotpBean totp) {

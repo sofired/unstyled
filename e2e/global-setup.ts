@@ -100,6 +100,7 @@ async function assertRelyingPartyFixture() {
  *  - verifyEmail off: a leftover "on" sends every new user to the email step.
  *  - smtpServer empty: useMailCatcher points it at Mailpit.
  *  - passkeys off, mediation unset: useRealmPasskeys changes the username form.
+ *  - loginTheme unstyled: the label-keys spec switches to Keycloak's, and a leftover one answers every fetch with HTML.
  *  - unstyled.pageFallback unset: useRealmPageFallback changes what an error page returns.
  *  - unstyled.loginUiUrl unset: the guarantees spec points it elsewhere, and a leftover value sends every hand-off there.
  *  - VERIFY_EMAIL has no config: the cooldown override from the result-page specs.
@@ -127,6 +128,7 @@ async function reassertRealmBaseline() {
   if (!realm) throw new Error(`Realm ${REALM} does not exist`);
   drifted(
     [
+      realm.loginTheme !== "unstyled" ? "loginTheme" : "",
       realm.verifyEmail ? "verifyEmail" : "",
       Object.keys(realm.smtpServer ?? {}).length > 0 ? "smtpServer" : "",
       realm.webAuthnPolicyPasswordlessPasskeysEnabled ? "passkeys" : "",
@@ -139,6 +141,7 @@ async function reassertRealmBaseline() {
   );
   const baseline: RealmWithMediation = {
     ...realm,
+    loginTheme: "unstyled",
     verifyEmail: false,
     smtpServer: {},
     internationalizationEnabled: false,
@@ -249,11 +252,12 @@ export default async function globalSetup() {
     waitForService(`${BASE_URL}/realms/test-realm/.well-known/openid-configuration`, "Edge"),
   ]);
   await assertRelyingPartyFixture();
+  // Before the provider check: a killed run can leave the realm on Keycloak's own theme, which answers with HTML.
+  await reassertRealmBaseline();
   await assertProviderInstalled();
   // With the React example served in place of the fixture (UNSTYLED_E2E_REACT_LOGIN=1) there is no fixture helper to check.
   if (process.env.UNSTYLED_E2E_REACT_LOGIN === "1") await assertReactExampleServed();
   else await assertLoginClientBuilt();
-  await reassertRealmBaseline();
   // Brokered logins send the browser to the upstream realm through the edge.
   await alignUpstreamWithEdge();
   console.log("All services ready — running tests\n");

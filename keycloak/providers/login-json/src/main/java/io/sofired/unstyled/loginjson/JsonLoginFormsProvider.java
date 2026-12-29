@@ -5,6 +5,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriBuilder;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -96,10 +98,10 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
         }
 
         try {
-            populateCommonAttributes(page);
+            Properties bundle = populateCommonAttributes(page);
             addPageModel(page);
             carried = takeCarriedMessages(pageAlias);
-            return buildJsonResponse(page, pageAlias, null, spaRenderable);
+            return buildJsonResponse(page, pageAlias, null, spaRenderable, bundle);
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, "Failed to render login form JSON", e);
             return Response.serverError()
@@ -126,10 +128,10 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
         }
 
         try {
-            populateCommonAttributes(null);
+            Properties bundle = populateCommonAttributes(null);
             addTemplateModel(form);
             carried = takeCarriedMessages(pageAlias);
-            return buildJsonResponse(null, pageAlias, form, spaRenderable);
+            return buildJsonResponse(null, pageAlias, form, spaRenderable, bundle);
         } catch (IOException e) {
             LOGGER.log(Level.WARNING, "Failed to render login form JSON template", e);
             return Response.serverError()
@@ -365,16 +367,16 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
      */
     boolean jsonPathServesSpa(LoginFormsPages page, String pageAlias, String form, boolean spaRenderable) {
         try {
-            populateCommonAttributes(page);
+            Properties bundle = populateCommonAttributes(page);
             if (page != null) {
                 addPageModel(page);
             } else {
                 addTemplateModel(form);
             }
-            Response json = buildJsonResponse(page, pageAlias, form, spaRenderable);
+            Response json = buildJsonResponse(page, pageAlias, form, spaRenderable, bundle);
             return json.getEntity() instanceof Map<?, ?> payload && "spa".equals(payload.get("handoff"));
         } catch (IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -690,7 +692,8 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
         return headers != null && Translations.wantsJson(headers.getHeaderString(HttpHeaders.ACCEPT));
     }
 
-    private void populateCommonAttributes(LoginFormsPages page) throws IOException {
+    /** Fills the page's attributes, and returns the theme's messages with the realm's own. */
+    private Properties populateCommonAttributes(LoginFormsPages page) throws IOException {
         Locale locale = session.getContext().resolveLocale(user);
         Theme theme = getTheme();
         Properties messagesBundle = handleThemeResources(theme, locale);
@@ -698,10 +701,13 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
 
         UriBuilder baseUriBuilder = prepareBaseUriBuilder(detachedAuthSession);
         createCommonAttributes(theme, locale, messagesBundle, baseUriBuilder, page);
+        return messagesBundle;
     }
 
-    private Response buildJsonResponse(LoginFormsPages page, String pageAlias, String template, boolean spaRenderable) {
-        JsonPagePayloadBuilder builder = new JsonPagePayloadBuilder(snapshot(), message -> super.formatMessage(message));
+    private Response buildJsonResponse(LoginFormsPages page, String pageAlias, String template, boolean spaRenderable, Properties bundle) {
+        Locale messageLocale = session.getContext().resolveLocale(user);
+        Function<FormMessage, String> formatter = message -> super.formatMessage(message, bundle, messageLocale);
+        JsonPagePayloadBuilder builder = new JsonPagePayloadBuilder(snapshot(), formatter, bundle::containsKey);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("page", pageAlias);
@@ -719,10 +725,13 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
                 withLocale.put("locale", locale);
             }
         });
-        List<PageMessages.PageMessage> pageMessages = pageMessages(messages, messageType);
+        List<PageMessages.PageMessage> pageMessages = PageMessages.read(messages, messageType, formatter, bundle::containsKey);
         if (carried != null) {
             FailOpen.afterAbort(BoundedLog.FILTERS, "Adding a page's saved messages", "the step renders without them", () ->
-                PageMessages.addSaved(pageMessages, pageMessages(carried.messages(), carried.type())));
+                PageMessages.addSaved(pageMessages, PageMessages.read(carried.messages(), carried.type(), formatter, bundle::containsKey)));
+        }
+        if ("info".equals(pageAlias) && !payload.containsKey("title")) {
+            PageMessages.putTitle(payload, pageMessages);
         }
         if (payload.get("actionUrl") instanceof String builderAction && !builderAction.isBlank()) {
             try {
@@ -811,20 +820,6 @@ public final class JsonLoginFormsProvider extends FreeMarkerLoginFormsProvider {
         payload.put("detachedAuthSession", false);
         payload.put("handoff", "spa");
         return payload;
-    }
-
-    /** Formats messages as Keycloak's {@code formatMessage(FormMessage)} does, loading the theme's bundle once for all of them. */
-    private List<PageMessages.PageMessage> pageMessages(List<FormMessage> messages, MessageType type) {
-        if (messages == null || messages.isEmpty()) {
-            return new ArrayList<>();
-        }
-        try {
-            Locale locale = session.getContext().resolveLocale(user);
-            Properties bundle = handleThemeResources(getTheme(), locale);
-            return PageMessages.read(messages, type, message -> super.formatMessage(message, bundle, locale), bundle::containsKey);
-        } catch (IOException e) {
-            throw new java.io.UncheckedIOException("Failed to load the login theme", e);
-        }
     }
 
     private JsonProviderContext snapshot() {

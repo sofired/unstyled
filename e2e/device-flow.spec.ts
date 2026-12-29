@@ -61,6 +61,9 @@ test.describe("Device authorization grant (JSON client)", () => {
       // Keycloak ends the browser side on an info page: the device has access.
       expect(done.page).toBe("info");
       expect(done.handoff).toBe("spa");
+      // This page has a header of its own, so its message isn't its title.
+      expect(done.title).toBe("Device Login Successful");
+      expect(done.titleFromMessages).toBeUndefined();
 
       const token = await pollUntilDecided(device);
       expect(token.status, JSON.stringify(token.body)).toBe(200);

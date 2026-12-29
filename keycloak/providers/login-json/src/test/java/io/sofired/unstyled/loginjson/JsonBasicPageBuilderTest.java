@@ -150,7 +150,7 @@ final class JsonBasicPageBuilderTest {
 
         assertEquals(List.of("email", "password", "password-confirm", "firstName", "termsAccepted"), registerFieldNames(details));
         // The test formatter echoes message keys.
-        assertEquals(Map.of("title", "termsTitle", "text", "termsText"), details.get("terms"));
+        assertEquals(Map.of("title", "termsTitle", "titleKey", "termsTitle", "text", "termsText", "textKey", "termsText"), details.get("terms"));
     }
 
     @Test
@@ -559,7 +559,7 @@ final class JsonBasicPageBuilderTest {
         );
         // A formatter that shows the arguments, to prove the error reaches the title.
         Map<String, Object> failure = new JsonBasicPageBuilder(failed, new JsonContractSupport(
-            failed, message -> message.getMessage() + java.util.Arrays.toString(message.getParameters())
+            failed, message -> message.getMessage() + java.util.Arrays.toString(message.getParameters()), key -> true
         )).buildCodeDetails();
         assertEquals(Map.of("success", false, "error", "invalid_scope"), failure.get("code"));
         assertEquals("codeErrorTitle[invalid_scope]", failure.get("title"));
@@ -588,7 +588,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals("FRONTCHANNEL_LOGOUT", details.get("pageId"));
         assertEquals(List.of(Map.of("name", "App", "url", "http://app.example/logout?sid=s1")), details.get("frontChannelLogout"));
         assertEquals(
-            List.of(Map.of("type", "back-to-application", "url", "http://app.example/bye", "label", "doContinue")),
+            List.of(Map.of("type", "back-to-application", "url", "http://app.example/bye", "label", "doContinue", "labelKey", "doContinue")),
             details.get("links")
         );
 
@@ -643,7 +643,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals(List.of(), form.get("fields"));
         JsonTestSupport.assertSecondaryActionsMatchSchema(details);
         assertEquals(
-            List.of(Map.of("name", "submitAction", "type", "submit", "label", "confirmLinkIdpReviewProfile", "value", "updateProfile")),
+            List.of(Map.of("name", "submitAction", "type", "submit", "label", "confirmLinkIdpReviewProfile", "labelKey", "confirmLinkIdpReviewProfile", "value", "updateProfile")),
             details.get("secondaryActions")
         );
         assertFalse(details.containsKey("handoff"));
@@ -662,7 +662,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals("confirmOverride", form.get("submitValue"));
         assertFalse(details.containsKey("secondaryActions"));
         assertEquals(
-            List.of(Map.of("type", "restart", "url", "/realms/r/login-actions/restart?client_id=app&tab_id=t1", "label", "pageExpiredMsg1")),
+            List.of(Map.of("type", "restart", "url", "/realms/r/login-actions/restart?client_id=app&tab_id=t1", "label", "pageExpiredMsg1", "labelKey", "pageExpiredMsg1")),
             links(details)
         );
         assertFalse(details.containsKey("handoff"));
@@ -715,11 +715,11 @@ final class JsonBasicPageBuilderTest {
     @Test
     void termsAcceptsWithItsButtonAndDeclinesWithCancel() {
         Map<String, Object> terms = templatePage(Map.of(), JsonBasicPageBuilder::buildTermsDetails);
-        assertEquals(Map.of("title", "termsTitle", "text", "termsText"), terms.get("terms"));
+        assertEquals(Map.of("title", "termsTitle", "titleKey", "termsTitle", "text", "termsText", "textKey", "termsText"), terms.get("terms"));
         assertEquals("accept", form(terms).get("submitName"));
         JsonTestSupport.assertSecondaryActionsMatchSchema(terms);
         assertEquals(List.of(), form(terms).get("fields"));
-        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "doDecline", "value", "doDecline")), terms.get("secondaryActions"));
+        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "doDecline", "labelKey", "doDecline", "value", "doDecline")), terms.get("secondaryActions"));
     }
 
     @Test
@@ -740,7 +740,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals(List.of("loggingOutImmediately", "errasingData"), plain.get("consequences"));
         Map<String, Object> aia = templatePage(Map.of("triggered_from_aia", true), JsonBasicPageBuilder::buildDeleteAccountDetails);
         JsonTestSupport.assertSecondaryActionsMatchSchema(aia);
-        assertEquals(List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "doCancel", "value", "true")), aia.get("secondaryActions"));
+        assertEquals(List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "doCancel", "labelKey", "doCancel", "value", "true")), aia.get("secondaryActions"));
     }
 
     @Test
@@ -749,10 +749,10 @@ final class JsonBasicPageBuilderTest {
             Map.of(JsonBasicPageBuilder.LINK_IDP_ALIAS, "upstream", JsonBasicPageBuilder.IDP_DISPLAY_NAME, "Upstream IdP"),
             JsonBasicPageBuilder::buildLinkIdpActionDetails);
         assertEquals(Map.of("alias", "upstream", "displayName", "Upstream IdP"), page.get("identityProvider"));
-        assertEquals(Map.of("method", "POST", "fields", List.of(), "submitLabel", "doContinue",
+        assertEquals(Map.of("method", "POST", "fields", List.of(), "submitLabel", "doContinue", "submitLabelKey", "doContinue",
             "submitName", "continue", "submitValue", "doContinue"), form(page));
         JsonTestSupport.assertSecondaryActionsMatchSchema(page);
-        assertEquals(List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "doCancel", "value", "doCancel")),
+        assertEquals(List.of(Map.of("name", "cancel-aia", "type", "submit", "label", "doCancel", "labelKey", "doCancel", "value", "doCancel")),
             page.get("secondaryActions"));
         assertFalse(page.containsKey("handoff"));
     }
@@ -766,7 +766,7 @@ final class JsonBasicPageBuilderTest {
         Map<String, Object> envelope = templatePage(Map.of(), pages -> pages.buildGenericTemplateDetails("link-idp-action.ftl"));
         java.util.Set<String> added = new java.util.TreeSet<>(page.keySet());
         added.removeAll(envelope.keySet());
-        assertEquals(java.util.Set.of("form", "identityProvider", "secondaryActions"), added);
+        assertEquals(java.util.Set.of("form", "identityProvider", "secondaryActions", "title", "titleKey"), added);
     }
 
     @Test
@@ -836,8 +836,8 @@ final class JsonBasicPageBuilderTest {
         Map<String, Object> login = loginPage(LoginFormsPages.LOGIN, Map.of("url", accountUrls()));
         assertEquals(
             List.of(
-                Map.of("type", "register", "url", "/realms/r/login-actions/registration?client_id=app&tab_id=t1", "label", "doRegister"),
-                Map.of("type", "reset-credentials", "url", "/realms/r/login-actions/reset-credentials?client_id=app&tab_id=t1", "label", "doForgotPassword")
+                Map.of("type", "register", "url", "/realms/r/login-actions/registration?client_id=app&tab_id=t1", "label", "doRegister", "labelKey", "doRegister"),
+                Map.of("type", "reset-credentials", "url", "/realms/r/login-actions/reset-credentials?client_id=app&tab_id=t1", "label", "doForgotPassword", "labelKey", "doForgotPassword")
             ),
             links(login)
         );
@@ -901,11 +901,11 @@ final class JsonBasicPageBuilderTest {
             "client", client
         );
         assertEquals(
-            List.of(Map.of("type", "back-to-application", "url", "http://app.example/after", "label", "backToApplication")),
+            List.of(Map.of("type", "back-to-application", "url", "http://app.example/after", "label", "backToApplication", "labelKey", "backToApplication")),
             links(resultPage(all, false))
         );
         assertEquals(
-            List.of(Map.of("type", "proceed", "url", "http://localhost/realms/r/login-actions/action-token?key=k", "label", "proceedWithAction")),
+            List.of(Map.of("type", "proceed", "url", "http://localhost/realms/r/login-actions/action-token?key=k", "label", "proceedWithAction", "labelKey", "proceedWithAction")),
             links(resultPage(Map.of("actionUri", "http://localhost/realms/r/login-actions/action-token?key=k", "client", client), false))
         );
         assertEquals("http://app.example/", links(resultPage(Map.of("client", client), false)).get(0).get("url"));
@@ -921,7 +921,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals("INFO", info.get("pageId"));
         assertEquals(List.of(), links(resultPage(Map.of("skipLink", true, "client", client), true)));
         assertEquals(
-            List.of(Map.of("type", "back-to-application", "url", "http://app.example/", "label", "backToApplication")),
+            List.of(Map.of("type", "back-to-application", "url", "http://app.example/", "label", "backToApplication", "labelKey", "backToApplication")),
             links(resultPage(Map.of("client", client), true))
         );
     }
@@ -939,8 +939,8 @@ final class JsonBasicPageBuilderTest {
         )).buildExpiredDetails();
         assertEquals(
             List.of(
-                Map.of("type", "restart", "url", "http://localhost/restart?client_id=app&tab_id=t1", "label", "pageExpiredMsg1"),
-                Map.of("type", "continue", "url", "http://localhost/realms/r/login-actions/required-action?client_id=app&tab_id=t1", "label", "pageExpiredMsg2")
+                Map.of("type", "restart", "url", "http://localhost/restart?client_id=app&tab_id=t1", "label", "pageExpiredMsg1", "labelKey", "pageExpiredMsg1"),
+                Map.of("type", "continue", "url", "http://localhost/realms/r/login-actions/required-action?client_id=app&tab_id=t1", "label", "pageExpiredMsg2", "labelKey", "pageExpiredMsg2")
             ),
             links(expired)
         );
@@ -993,7 +993,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals("doContinue", form(page).get("submitValue"));
         assertEquals(List.of(), form(page).get("fields"));
         JsonTestSupport.assertSecondaryActionsMatchSchema(page);
-        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "doIgnore", "value", "doIgnore")),
+        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "doIgnore", "labelKey", "doIgnore", "value", "doIgnore")),
             page.get("secondaryActions"));
     }
 
@@ -1062,7 +1062,7 @@ final class JsonBasicPageBuilderTest {
         assertEquals("de:doYes", form(consent).get("submitLabel"));
         assertEquals("Yes", form(consent).get("submitValue"));
         JsonTestSupport.assertSecondaryActionsMatchSchema(consent);
-        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "de:doNo", "value", "No")),
+        assertEquals(List.of(Map.of("name", "cancel", "type", "submit", "label", "de:doNo", "labelKey", "doNo", "value", "No")),
             consent.get("secondaryActions"));
 
         LogoutConfirmBean logoutConfirm = mock(LogoutConfirmBean.class);
@@ -1111,6 +1111,6 @@ final class JsonBasicPageBuilderTest {
     private static JsonBasicPageBuilder builder(
         JsonProviderContext context, java.util.function.Function<FormMessage, String> formatter
     ) {
-        return new JsonBasicPageBuilder(context, new JsonContractSupport(context, formatter));
+        return new JsonBasicPageBuilder(context, new JsonContractSupport(context, formatter, key -> true));
     }
 }

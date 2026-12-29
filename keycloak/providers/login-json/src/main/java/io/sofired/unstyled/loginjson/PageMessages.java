@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import org.keycloak.forms.login.LoginFormsPages;
 import org.keycloak.forms.login.MessageType;
 import org.keycloak.models.utils.FormMessage;
@@ -75,8 +76,7 @@ final class PageMessages {
                 continue;
             }
             List<Object> args = args(message, text, formatter);
-            result.add(new PageMessage(field, type, text, args == null ? null : key(message, text, formatter),
-                args == null || args.stream().allMatch(Objects::isNull) ? null : args));
+            result.add(new PageMessage(field, type, text, args == null ? null : key(message, text, formatter), withoutUnused(args)));
         }
         return result;
     }
@@ -92,7 +92,7 @@ final class PageMessages {
      * never say more than the text does (Keycloak can pass a rejected value to a message that does
      * not show it). Null when the text uses an argument that is not a string, a number or a boolean.
      */
-    private static List<Object> args(FormMessage message, String text, Function<FormMessage, String> formatter) {
+    static List<Object> args(FormMessage message, String text, Function<FormMessage, String> formatter) {
         Object[] parameters = message.getParameters() == null ? new Object[0] : message.getParameters();
         List<Object> args = new ArrayList<>();
         for (int i = 0; i < parameters.length; i++) {
@@ -109,6 +109,11 @@ final class PageMessages {
         return args;
     }
 
+    /** {@code args}, or null when the text uses none of them. */
+    static List<Object> withoutUnused(List<Object> args) {
+        return args == null || args.stream().allMatch(Objects::isNull) ? null : args;
+    }
+
     /**
      * Adds saved messages ({@link CarriedMessages}) to the render's own: errors when the render has
      * no error, other messages when it has none of those. What the render has is never replaced.
@@ -121,6 +126,28 @@ final class PageMessages {
                 own.add(message);
             }
         }
+    }
+
+    /**
+     * Titles an info page that has no header with its message, as {@code info.ftl}; only a single one has a key.
+     * The text is exactly that of {@code messages}, where each message appears once.
+     * {@code titleFromMessages} tells a client that the title repeats them.
+     */
+    static void putTitle(Map<String, Object> payload, List<PageMessage> pageMessages) {
+        List<PageMessage> shown = pageMessages.stream()
+            .map(message -> new PageMessage(null, message.type(), message.text(), message.key(), message.args()))
+            .distinct()
+            .toList();
+        if (shown.isEmpty()) {
+            return;
+        }
+        if (shown.size() == 1) {
+            PageMessage message = shown.get(0);
+            new MessageText(message.text(), message.key(), message.args()).putIn(payload, "title");
+        } else {
+            MessageText.literal(shown.stream().map(PageMessage::text).collect(Collectors.joining(" "))).putIn(payload, "title");
+        }
+        payload.put("titleFromMessages", true);
     }
 
     /** Puts {@code messages} and {@code fieldErrors} in a payload whose {@code form} is final. */

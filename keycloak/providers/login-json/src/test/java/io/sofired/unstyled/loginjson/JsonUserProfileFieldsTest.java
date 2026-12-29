@@ -17,7 +17,13 @@ import org.keycloak.models.utils.FormMessage;
 final class JsonUserProfileFieldsTest {
     /** Resolves ${key} to "[key]" so tests can see what was looked up. */
     private final JsonUserProfileFields fields = new JsonUserProfileFields(
-        text -> text.startsWith("${") ? "[" + text.substring(2, text.length() - 1) + "]" : text
+        text -> {
+            if (!text.startsWith("${")) {
+                return MessageText.literal(text);
+            }
+            String key = text.substring(2, text.length() - 1);
+            return new MessageText("[" + key + "]", key, null);
+        }
     );
 
     @Test
@@ -67,7 +73,7 @@ final class JsonUserProfileFieldsTest {
 
         assertEquals("select", field.get("type"));
         assertEquals(List.of(
-            Map.of("value", "engineering", "label", "[dept.eng]"),
+            Map.of("value", "engineering", "label", "[dept.eng]", "labelKey", "dept.eng"),
             Map.of("value", "operations", "label", "operations")
         ), field.get("options"));
         // Keycloak's own bookkeeping validators are not passed on.
@@ -92,8 +98,8 @@ final class JsonUserProfileFieldsTest {
         assertEquals(true, field.get("multivalued"));
         assertEquals(List.of("red"), field.get("values"));
         assertEquals(List.of(
-            Map.of("value", "red", "label", "[colour.red]"),
-            Map.of("value", "blue", "label", "[colour.blue]")
+            Map.of("value", "red", "label", "[colour.red]", "labelKey", "colour.red"),
+            Map.of("value", "blue", "label", "[colour.blue]", "labelKey", "colour.blue")
         ), field.get("options"));
     }
 
@@ -118,8 +124,11 @@ final class JsonUserProfileFieldsTest {
         assertEquals(List.of("a", "b"), field.get("values"));
         assertEquals("extras", field.get("group"));
         assertEquals("[help.before]", field.get("helpTextBefore"));
+        assertEquals("help.before", field.get("helpTextBeforeKey"));
         assertEquals("Shown after", field.get("helpTextAfter"));
+        assertFalse(field.containsKey("helpTextAfterKey"));
         assertEquals("[placeholder]", field.get("placeholder"));
+        assertEquals("placeholder", field.get("placeholderKey"));
         assertEquals(Map.of("pattern", "[a-z]+", "maxLength", "20"), field.get("constraints"));
     }
 
@@ -135,7 +144,7 @@ final class JsonUserProfileFieldsTest {
         when(profile.getAttributes()).thenReturn(List.of(first, ungrouped, second));
 
         assertEquals(
-            List.of(Map.of("name", "user-metadata", "displayHeader", "[meta]", "displayDescription", "About you")),
+            List.of(Map.of("name", "user-metadata", "displayHeader", "[meta]", "displayHeaderKey", "meta", "displayDescription", "About you")),
             fields.groups(profile)
         );
         assertEquals(3, fields.fields(profile).size());
@@ -175,7 +184,7 @@ final class JsonUserProfileFieldsTest {
         JsonProviderContext context = JsonTestSupport.context(
             "exec-1", false, null, null, null, null, new MultivaluedHashMap<>(), attributes
         );
-        return new JsonBasicPageBuilder(context, new JsonContractSupport(context, FormMessage::getMessage));
+        return new JsonBasicPageBuilder(context, new JsonContractSupport(context, FormMessage::getMessage, key -> true));
     }
 
     private static AbstractUserProfileBean.Attribute attribute(String name, String displayName, Map<String, Object> annotations) {

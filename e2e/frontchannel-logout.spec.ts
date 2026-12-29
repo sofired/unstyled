@@ -44,7 +44,7 @@ test.describe("Front-channel logout (JSON client)", () => {
       const logoutUrl = new URL(result.frontChannelLogout[0].url);
       expect(`${logoutUrl.origin}${logoutUrl.pathname}`).toBe("http://localhost:4001/frontchannel-logout");
       expect(logoutUrl.searchParams.get("sid")).toBe(sid);
-      expect(result.links).toEqual([{ type: "back-to-application", url: APP.redirect_uri, label: "Continue" }]);
+      expect(result.links).toEqual([{ type: "back-to-application", url: APP.redirect_uri, label: "Continue", labelKey: "doContinue" }]);
 
       // The SSO session is gone.
       expect((await page(client.get(`${AUTH_ENDPOINT}?${authQuery(APP)}`))).page).toBe("login");

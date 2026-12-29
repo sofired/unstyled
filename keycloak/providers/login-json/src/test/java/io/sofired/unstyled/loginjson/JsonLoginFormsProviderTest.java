@@ -760,11 +760,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN_RECOVERY_AUTHN_CODES_INPUT,
             "recovery-codes",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -795,11 +796,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN_SELECT_AUTHENTICATOR,
             "select-authenticator",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -831,11 +833,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.REGISTER,
             "register",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -862,11 +865,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             LoginFormsPages.LOGIN,
             "login",
             null,
-            true
+            true,
+            new java.util.Properties()
         );
         @SuppressWarnings("unchecked")
         Map<String, Object> entity = (Map<String, Object>) response.getEntity();
@@ -936,11 +940,12 @@ final class JsonLoginFormsProviderTest {
         Response response = (Response) invoke(
             provider,
             "buildJsonResponse",
-            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class },
+            new Class<?>[] { LoginFormsPages.class, String.class, String.class, boolean.class, java.util.Properties.class },
             page,
             alias,
             null,
-            spaRenderable
+            spaRenderable,
+            new java.util.Properties()
         );
         return (Map<String, Object>) response.getEntity();
     }
@@ -2035,6 +2040,34 @@ final class JsonLoginFormsProviderTest {
     }
 
     @Test
+    void anInfoPageIsTitledWithItsSavedMessage() throws Exception {
+        Map<String, String> notes = new java.util.HashMap<>();
+        notes.put(CarriedMessages.NOTE, CarriedMessages.encode(JsonPageAliases.pageAlias(LoginFormsPages.INFO), "e1", INFO,
+            List.of(message(null, "Your email was sent.")), NOW_SECONDS));
+
+        Response page = jsonPage(notes, "e1").createResponse(LoginFormsPages.INFO);
+
+        assertEquals(List.of("Your email was sent."), messagesOf(page));
+        assertEquals("Your email was sent.", payloadOf(page).get("title"));
+        assertEquals(true, payloadOf(page).get("titleFromMessages"));
+    }
+
+    @Test
+    void anInfoPageWithAHeaderDoesNotSayItsTitleIsItsMessage() throws Exception {
+        Map<String, String> notes = new java.util.HashMap<>();
+        notes.put(CarriedMessages.NOTE, CarriedMessages.encode(JsonPageAliases.pageAlias(LoginFormsPages.INFO), "e1", INFO,
+            List.of(message(null, "Your email was sent.")), NOW_SECONDS));
+
+        JsonLoginFormsProvider provider = jsonPage(notes, "e1");
+        provider.setAttribute("messageHeader", "Done");
+        Response page = provider.createResponse(LoginFormsPages.INFO);
+
+        assertEquals(List.of("Your email was sent."), messagesOf(page));
+        assertEquals("Done", payloadOf(page).get("title"));
+        assertFalse(payloadOf(page).containsKey("titleFromMessages"));
+    }
+
+    @Test
     void theSavedParametersReachTheMessageFormatting() throws Exception {
         Map<String, String> notes = new java.util.HashMap<>();
         notes.put(CarriedMessages.NOTE, CarriedMessages.encode(TERMS, "e1", ERROR,
@@ -2096,7 +2129,7 @@ final class JsonLoginFormsProviderTest {
     }
 
     @Test
-    void theBundleIsLoadedOnceForAllOfAPagesMessages() throws Exception {
+    void theBundleIsLoadedAsOftenForManyMessagesAsForNone() throws Exception {
         List<Long> loads = new java.util.ArrayList<>();
         for (var own : List.of(List.<org.keycloak.models.utils.FormMessage>of(), List.of(message(null, "One."), message(null, "Two {0}.", 2)))) {
             JsonLoginFormsProvider provider = jsonPageWith(new java.util.HashMap<>(), own, ERROR);
@@ -2104,7 +2137,7 @@ final class JsonLoginFormsProviderTest {
             loads.add(org.mockito.Mockito.mockingDetails(provider).getInvocations().stream()
                 .filter(call -> "handleThemeResources".equals(call.getMethod().getName())).count());
         }
-        assertEquals(loads.get(0) + 1, loads.get(1));
+        assertEquals(loads.get(0), loads.get(1));
     }
 
     @Test

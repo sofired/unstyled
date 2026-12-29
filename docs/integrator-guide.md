@@ -142,7 +142,12 @@ lists every field. Read it in this order:
    `"browser"`: send the browser to `browserUrl`, or show `messages` when
    there is none. See [SPA hand-off](contracts/json-login-v1.md#spa-hand-off).
 4. **`messages` and `fieldErrors`**: see [Errors](#errors).
-5. **The page's content**: `form`, `links`, and the page-specific blocks.
+5. **The page's content**: `title` for the heading (it can contain HTML:
+   [show it as text or sanitize it](contracts/json-login-v1.md#titles-can-contain-html)),
+   then `form`, `links`, and the page-specific blocks. On an `info` page
+   with `titleFromMessages: true`, the title repeats the text of `messages`.
+   Keycloak's own page shows that text twice; yours can
+   [show it once or twice](contracts/json-login-v1.md#when-the-title-is-the-message).
 
 **Forms.** `form.fields` is the whole form. Render each `Field` by its `type`
 (`text`, `password`, `hidden`, `checkbox`, `select`, `radio` and so on; see
@@ -167,6 +172,12 @@ Submit a form as follows:
   `application/x-www-form-urlencoded`.
 - Submit one request at a time. A second POST with the same `session_code`
   races the first.
+
+**Your own wording.** Titles, labels and button texts come already worded, in
+the user's language. To write your own, match on the message key beside it
+(`titleKey`, `labelKey`, `submitLabelKey`) together with `page`, and fall back
+to the text for a key you don't know. See
+[Message keys for labels and titles](contracts/json-login-v1.md#message-keys-for-labels-and-titles).
 
 **Pages without a form.** The result pages and a few steps (`verify-email`, the
 identity-provider linking mail page) continue through `links`:
@@ -266,7 +277,7 @@ Keycloak.
 
 | What | What the SPA does |
 | --- | --- |
-| `messages` | Show each entry's `text` above the form, styled by its `type` (`error`, `warning`, `info` or `success`). |
+| `messages` | Show each entry's `text` above the form, styled by its `type` (`error`, `warning`, `info` or `success`). When `titleFromMessages` is `true`, the title repeats their text: [skip them or show both](contracts/json-login-v1.md#when-the-title-is-the-message). |
 | `fieldErrors` | Show each entry's `text` beside the field with that name. Every name is a visible field in `form.fields`, and no error is also in `messages`. |
 | A message's `key` | Match on it to show your own wording, and fall back to `text`. See [Messages and errors](contracts/json-login-v1.md#messages-and-errors). |
 | `handoff: "browser"` with `browserUrl` | The realm falls back to Keycloak's HTML for a step the contract has no form for. Check `browserUrl` as the [security contract](#the-login-spa-security-contract) says, then navigate the top-level browser to it. |
@@ -422,7 +433,7 @@ The [React example](../examples/react-login/README.md) shows it in use.
 ## Locale and accessibility
 
 **Locale: Keycloak picks the language; the payload reports it.** The texts in a
-payload (labels, messages, field errors, link labels) are Keycloak's own resolved
+payload (titles, labels, messages, field errors, link labels) are Keycloak's own resolved
 strings, in the language Keycloak picked for the page. When the realm has
 internationalization enabled, the payload's `locale` block names that language
 and lists the realm's locales with a URL that switches to each. Your SPA:
@@ -516,5 +527,6 @@ Without the helper, your SPA does each of them itself.
 The fixture also holds to these rules, which the contract states where they
 belong: read `contractVersion` first and don't interpret an unknown one;
 follow a link only as a top-level navigation, never with `fetch`; show text
-from a payload as text, never as markup (`terms.text` may contain HTML); and
-remove an action-token `flow` from the address bar before fetching it.
+from a payload as text, never as unsanitized markup (`title` and `terms.text`
+may contain HTML); and remove an action-token `flow` from the address bar before
+fetching it.

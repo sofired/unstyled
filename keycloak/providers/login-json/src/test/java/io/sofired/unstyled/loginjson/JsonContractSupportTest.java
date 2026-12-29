@@ -32,7 +32,7 @@ final class JsonContractSupportTest {
                 new MultivaluedHashMap<>(),
                 Map.of()
             ),
-            FormMessage::getMessage
+            FormMessage::getMessage, key -> true
         );
 
         assertEquals(Map.of(
@@ -61,7 +61,7 @@ final class JsonContractSupportTest {
                     "ignored", "skip-me"
                 )
             ),
-            FormMessage::getMessage
+            FormMessage::getMessage, key -> true
         );
 
         Map<String, Object> result = support.extractSimpleAttributes();
@@ -94,7 +94,7 @@ final class JsonContractSupportTest {
                 null,
                 Map.of("social", social)
             ),
-            FormMessage::getMessage
+            FormMessage::getMessage, key -> true
         );
 
         assertEquals(List.of(Map.of(
@@ -129,7 +129,7 @@ final class JsonContractSupportTest {
                 null,
                 Map.of("social", social)
             ),
-            FormMessage::getMessage
+            FormMessage::getMessage, key -> true
         );
 
         List<Map<String, Object>> providers = support.extractSocialProviders();
@@ -146,7 +146,7 @@ final class JsonContractSupportTest {
         Map<String, Object> field = JsonContractSupport.formField(
             "username",
             "text",
-            "Username",
+            MessageText.literal("Username"),
             true,
             "username",
             "   "
@@ -171,7 +171,7 @@ final class JsonContractSupportTest {
                 formData,
                 Map.of()
             ),
-            FormMessage::getMessage
+            FormMessage::getMessage, key -> true
         );
 
         assertEquals("flowuser", support.firstFormValue("username"));
@@ -221,15 +221,15 @@ final class JsonContractSupportTest {
     }
 
     @Test
-    void resolveTextFallsBackToTheKeyWhenTheMessageLookupFails() {
+    void aTextFallsBackToItsKeyWhenTheMessageLookupFails() {
         JsonProviderContext context = JsonTestSupport.context(
             null, false, null, null, null, null, new jakarta.ws.rs.core.MultivaluedHashMap<>(), java.util.Map.of()
         );
         JsonContractSupport support = new JsonContractSupport(context, message -> {
             throw new IllegalStateException("no theme");
-        });
+        }, key -> true);
 
-        org.junit.jupiter.api.Assertions.assertEquals("doSubmit", support.resolveText("${doSubmit}"));
-        org.junit.jupiter.api.Assertions.assertEquals("Literal", support.resolveText("Literal"));
+        org.junit.jupiter.api.Assertions.assertEquals(MessageText.literal("doSubmit"), support.text("${doSubmit}"));
+        org.junit.jupiter.api.Assertions.assertEquals(MessageText.literal("Literal"), support.text("Literal"));
     }
 }

@@ -76,10 +76,10 @@ final class JsonWebAuthnOptions {
      * {@code navigator.credentials.get()} (autofill by default) and post the
      * result to the page's own action. 26.7 added the mediation and the
      * authenticator-attachment hint; without them, mediation is conditional, as
-     * the templates default it. {@code submitLabel} is the button's resolved text.
+     * the templates default it. {@code submitLabel} is the button's label.
      */
     static Map<String, Object> passkey(
-        Map<String, Object> attributes, WebAuthnAuthenticatorsBean authenticators, String submitLabel
+        Map<String, Object> attributes, WebAuthnAuthenticatorsBean authenticators, MessageText submitLabel
     ) {
         // Stricter than the templates, which test only that the attribute is
         // present: Keycloak only ever sets it to Boolean.TRUE.
@@ -97,7 +97,7 @@ final class JsonWebAuthnOptions {
 
         Map<String, Object> form = new LinkedHashMap<>();
         form.put("method", "POST");
-        form.put("submitLabel", submitLabel);
+        submitLabel.putIn(form, "submitLabel");
         List<Map<String, Object>> fields = new ArrayList<>();
         for (String name : List.of("clientDataJSON", "authenticatorData", "signature", "credentialId", "userHandle", "error")) {
             fields.add(JsonContractSupport.formField(name, "hidden", null, false, null, null));

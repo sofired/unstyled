@@ -18,7 +18,9 @@ SPA makes before it follows or posts to a URL. The
 [integrator guide](../integrator-guide.md) says how the pieces fit.
 
 - [Versioning and compatibility](#versioning-and-compatibility)
-- [Common response envelope](#common-response-envelope) and
+- [Common response envelope](#common-response-envelope),
+  [messages and errors](#messages-and-errors),
+  [message keys for labels and titles](#message-keys-for-labels-and-titles) and
   [shared nested shapes](#shared-nested-shapes)
 - [Locale](#locale): the language Keycloak picks, and the `locale` block
 - [Supported page aliases](#supported-page-aliases-with-bespoke-schemas) and
@@ -97,6 +99,9 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 | `handoff` | yes | `"spa" \| "browser"` | Whether a login SPA can complete this step. See [SPA hand-off](#spa-hand-off). |
 | `browserUrl` | no | `string` | For `handoff: "browser"`: absolute URL that re-renders this step as Keycloak HTML on GET. Omitted when no safe re-render URL exists. |
 | `actionUrl` | no | `string` | Absolute form/action target when Keycloak exposes one. Omitted when null. |
+| `title` | no | `string` | The page's heading, as Keycloak's own page words it. It can contain HTML: [show it as text or sanitize it](#titles-can-contain-html). Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one [the text of its messages](#when-the-title-is-the-message). |
+| `titleKey`, `titleArgs` | no | `string`, array | The title's message key and arguments. See [Message keys for labels and titles](#message-keys-for-labels-and-titles). |
+| `titleFromMessages` | no | `boolean` | `true` on an `info` page whose title is the text of its `messages`; otherwise omitted. Use it to avoid showing the same text twice: see [When the title is the message](#when-the-title-is-the-message). |
 | `messages` | yes | `PageMessage[]` | The page's general messages, each with its type; `[]` when there are none. See [Messages and errors](#messages-and-errors). |
 | `fieldErrors` | yes | `Record<string, Message[]>` | Errors by the name of a visible field in `form.fields`; `{}` when there are none. See [Messages and errors](#messages-and-errors). |
 | `execution` | no | `string` | Current authentication execution. Omitted when not available. On a required action's page it is the action's id, for example `webauthn-register-passwordless`. |
@@ -110,7 +115,9 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 
 A page's messages are in `messages` and `fieldErrors`. Each one appears once, so
 a SPA can show `messages` above the form and `fieldErrors[name]` beside each
-field without comparing them.
+field without comparing them. On a page with `titleFromMessages: true`, the
+title repeats the text of `messages`, and a SPA can
+[show that text once or twice](#when-the-title-is-the-message).
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |
@@ -162,6 +169,100 @@ number or a boolean.
   error's key (`invalidUserMessage` or `invalidTotpMessage`). A realm that gives
   the locked message its own text gets that message's own key.
 
+## Message keys for labels and titles
+
+A label, title or instruction that is one Keycloak message has that message's
+key beside it, in a field with the same name and `Key` at the end. When the
+text uses arguments, they are in a third field that ends in `Args`:
+
+```json
+{
+  "page": "oauth-grant",
+  "title": "Zugang zu Fieldwork gewähren",
+  "titleKey": "oauthGrantTitle",
+  "titleArgs": ["Fieldwork"],
+  "form": { "submitLabel": "Ja", "submitLabelKey": "doYes" }
+}
+```
+
+A SPA that shows Keycloak's texts can ignore the keys. One that writes its own
+matches on them, under the same rules as a message's `key` and `args`
+([Messages and errors](#messages-and-errors)): keys can change between Keycloak
+versions, so show the text for a key you don't know, and `args` say no more
+than the text does.
+
+**A key names the text, not the page or what the button does.** Several pages
+use `doSubmit`, and `doLogIn` is both a button and a title. To word one page
+differently, match on `page` (and `pageId` where the alias covers several) as
+well as the key.
+
+| Where | Texts with a key |
+| --- | --- |
+| The page | `title`, `instruction`, `finalConfirmation` |
+| `form` | `submitLabel` |
+| `form.fields[]` | `label`, `showLabel`, `hideLabel`, `placeholder`, `helpTextBefore`, `helpTextAfter`, and each option's `label` |
+| `secondaryActions[]`, `links[]` | `label` |
+| `terms` | `title`, `text` |
+| `groups[]` | `displayHeader`, `displayDescription` |
+| `scopes[]` | `consentScreenText` |
+| `authenticators[]` | `label` |
+| `options[]` on `select-authenticator` | `label`, `description` |
+| `requiredActions`, `consequences` | Each entry: `requiredActionsKeys` and `consequencesKeys` hold the keys in the same order, with `null` for an entry without one. They have no arguments. |
+
+**A text has no key when it is not one message:**
+
+- text an administrator typed in place of a message, such as a user-profile
+  attribute's display name `Team` (`${team}` is a message, and has a key);
+- a name, such as an OTP device's label;
+- a link that joins several messages, such as `resend`.
+
+### When the title is the message
+
+Keycloak gives some `info` pages a header, such as "Account updated" for the
+message "Your account has been updated." Its own page shows the header as the
+heading, with the message below it.
+
+Other `info` pages have a message but no header. Keycloak's own page then shows
+the message twice: as the heading, and again as the text below it. After a user
+deletes their account, for example, both say "User deleted successfully".
+
+For a page without a header, the provider sends the text of `messages` as the
+`title` too, and sets `titleFromMessages: true`:
+
+```json
+{
+  "page": "info",
+  "title": "User deleted successfully",
+  "titleKey": "userDeletedSuccessfully",
+  "titleFromMessages": true,
+  "messages": [
+    { "type": "info", "text": "User deleted successfully", "key": "userDeletedSuccessfully" }
+  ]
+}
+```
+
+Whether to show the text twice is up to your SPA:
+
+- **Once:** when `titleFromMessages` is `true`, show the `title` and skip
+  `messages`. You don't need to compare the texts yourself.
+- **Twice, as Keycloak does:** ignore the flag. Show `title` as the heading and
+  `messages` below it, as on any other page.
+
+Either way, show the rest of the page, such as `requiredActions` and `links`, as
+usual. On Keycloak's own page, the required actions come after the message.
+
+When there are several messages, the title is their texts joined by a space, and
+has no `titleKey`.
+
+### Titles can contain HTML
+
+Any title may contain HTML from a realm's message overrides, or values a user
+typed, such as the label of a credential they are deleting. The provider doesn't
+escape or remove it. Show a title as text, or sanitize it before rendering it as
+HTML: unsanitized markup could run script on the page where people type their
+passwords. The same goes for the payload's other texts, such as `instruction`
+and `credentialLabel`, and for the values in `titleArgs`.
+
 ## Shared nested shapes
 
 ### `form`
@@ -171,15 +272,16 @@ Common form-bearing pages expose:
 | Field | Required | Type |
 | --- | --- | --- |
 | `method` | yes | `"POST"`, or `"GET"` for device-code entry: send the fields in the query of a GET to `actionUrl` |
-| `submitLabel` | yes | `string` |
+| `submitLabel` | yes | `string`, with [`submitLabelKey`](#message-keys-for-labels-and-titles) |
 | `fields` | yes | `Field[]` |
 | `submitName` | no | `string` — when present, submit `submitName=submitValue` with the primary button (consent uses `accept=Yes`) |
 | `submitValue` | no | `string` |
 
 Extra submit options (consent "No", app-initiated-action "Cancel", "Try Another
 Way") are listed in a page-level `secondaryActions` array; submitting one sends
-`name=value` along with the form fields. Every entry has all four of these
-fields, and the schema requires them:
+`name=value` along with the form fields. Every entry has these four fields, and
+the schema requires them. An entry can also have a
+[`labelKey`](#message-keys-for-labels-and-titles).
 
 | Field | Type | Notes |
 | --- | --- | --- |
@@ -190,8 +292,9 @@ fields, and the schema requires them:
 
 Every `label`, `submitLabel` and secondary-action `label` is Keycloak's message
 in the page's [locale](#locale). It matches Keycloak's own page wording and a realm can
-change it with message overrides. Match on `page`, field `name`, `submitName`
-and secondary-action `name`, never on label text.
+change it with message overrides. To tell what a field or button does, match on
+`page`, field `name`, `submitName` and secondary-action `name`, never on label
+text or its key.
 
 ### `Field`
 
@@ -199,7 +302,7 @@ and secondary-action `name`, never on label text.
 | --- | --- | --- | --- |
 | `name` | yes | `string` | Stable field identifier submitted back to Keycloak. |
 | `type` | yes | `string` | UI/input hint such as `text`, `password`, `hidden`, `checkbox` or `select`. `hidden` fields must be submitted with their `value` unchanged. |
-| `label` | yes, except `hidden` | `string` | Human-readable label. A `hidden` field carries none: it is never shown, only submitted with its `value`. |
+| `label` | yes, except `hidden` | `string` | Human-readable label, with a [`labelKey`](#message-keys-for-labels-and-titles) when it is a Keycloak message. The sign-in pages' and password reset's `username` is "Username", "Email" or "Username or email", whichever the realm's email settings accept. A `hidden` field carries none: it is never shown, only submitted with its `value`. |
 | `required` | yes | `boolean` | Whether the caller must supply a value. |
 | `autocomplete` | no | `string \| null` | Browser/autofill hint when applicable. |
 | `value` | no | `string` | Only present for non-blank preserved values. Sensitive fields are redacted. For a `checkbox`, the value submitted when checked. |
@@ -210,6 +313,7 @@ and secondary-action `name`, never on label text.
 | `options` | no | `{ value, label }[]` | Choices for `select`, `multiselect`, `radio` and `checkboxes` fields; `label` is resolved display text. |
 | `group` | no | `string` | Name of the page-level group the field belongs to (see [User profile](#user-profile)). |
 | `placeholder`, `helpTextBefore`, `helpTextAfter` | no | `string` | Resolved display text around the input. |
+| `showLabel`, `hideLabel` | no | `string` | On password fields: the labels of a button that shows what the user typed, and hides it again. |
 | `constraints` | no | object | HTML-style input constraints: `pattern`, `minLength`, `maxLength`, `min`, `max`, `step`, `size`, `cols`, `rows`. Hints only: Keycloak validates on submit. |
 | `validators` | no | object | The realm's configured validators for the attribute (name → configuration), as Keycloak exposes them. Informational; Keycloak's bookkeeping validators are left out. |
 
@@ -247,7 +351,7 @@ when no icon class is configured.
 ## Locale
 
 Keycloak picks the language of each page, and every text in the payload
-(labels, messages, field errors, link labels) is in it. Unstyled reads Keycloak's
+(titles, labels, messages, field errors, link labels) is in it. Unstyled reads Keycloak's
 choice and does not change it.
 
 ### How Keycloak picks the language
@@ -348,16 +452,16 @@ These aliases have page-specific guarantees in `json-login-v1`.
 | `logout-confirm` | `LOGOUT_CONFIRM` | `form` | none | `form` has a hidden `session_code` and `submitName`/`submitValue` `confirmLogout`/`Log out`. `actionUrl` is the realm's logout-confirm endpoint (POST only). A browser GET of the realm's logout endpoint, `<realms path><realm>/protocol/openid-connect/logout` and no other path, is handed off with that request's path and query as the `flow`: Keycloak's confirmation page never shows. Replaying the GET only renders the confirmation again; the logout is the form's POST. Show the confirmation and let the user press the button: Keycloak asks so that a link on another site can't log a user out, so don't submit on load. A request with a valid `id_token_hint` has no confirmation. |
 | `update-profile` | `LOGIN_UPDATE_PROFILE`, `UPDATE_EMAIL`, `IDP_REVIEW_USER_PROFILE` | `pageId`, `form` | `groups`, `secondaryActions` | The realm's user-profile attributes as fields; see [User profile](#user-profile). `pageId` tells the three apart. All three are `handoff: "spa"`. `IDP_REVIEW_USER_PROFILE` is the first broker login's review of the profile from an identity provider (also reached from `idp-link-confirm`'s "Review profile"); like Keycloak's template it offers no cancel. |
 | `verify-email` | `LOGIN_VERIFY_EMAIL` | `pageId`, `links` | `email`, `instruction` | The address the verification mail went to, and a `resend` link. See [Links](#links). |
-| `idp-link-confirm` | `LOGIN_IDP_LINK_CONFIRM` | `pageId`, `identityProvider`, `form` | `title`, `secondaryActions` | "Account already exists" during a brokered login. The form's button posts `submitAction=linkAccount`; the `submitAction=updateProfile` secondary action goes back to the brokered profile. See [Identity-provider linking](#identity-provider-linking). |
-| `idp-link-override` | `LOGIN_IDP_LINK_CONFIRM_OVERRIDE` | `pageId`, `identityProvider`, `form`, `links` | `title` | "Broker link already exists": the form's button posts `submitAction=confirmOverride`, and a `restart` link starts the login again. Only in a first broker login flow that includes "Confirm override existing link". See [Identity-provider linking](#identity-provider-linking). |
-| `idp-link-email` | `LOGIN_IDP_LINK_EMAIL` | `pageId`, `identityProvider`, `links` | `title`, `instruction` | Keycloak mailed the existing account a link to confirm the linking. `resend` and `continue` links. See [Identity-provider linking](#identity-provider-linking). |
+| `idp-link-confirm` | `LOGIN_IDP_LINK_CONFIRM` | `pageId`, `identityProvider`, `form` | `secondaryActions` | "Account already exists" during a brokered login. The form's button posts `submitAction=linkAccount`; the `submitAction=updateProfile` secondary action goes back to the brokered profile. See [Identity-provider linking](#identity-provider-linking). |
+| `idp-link-override` | `LOGIN_IDP_LINK_CONFIRM_OVERRIDE` | `pageId`, `identityProvider`, `form`, `links` | none | "Broker link already exists": the form's button posts `submitAction=confirmOverride`, and a `restart` link starts the login again. Only in a first broker login flow that includes "Confirm override existing link". See [Identity-provider linking](#identity-provider-linking). |
+| `idp-link-email` | `LOGIN_IDP_LINK_EMAIL` | `pageId`, `identityProvider`, `links` | `instruction` | Keycloak mailed the existing account a link to confirm the linking. `resend` and `continue` links. See [Identity-provider linking](#identity-provider-linking). |
 | `device-verify-user-code` | `LOGIN_OAUTH2_DEVICE_VERIFY_USER_CODE` | `pageId`, `form` | | Device-code entry for the OAuth 2.0 device authorization grant; see [Device authorization grant](#device-authorization-grant). |
-| `code` | `CODE` | `pageId`, `links` | `code`, `title`, `instruction` | The out-of-band code page: with the redirect URI `urn:ietf:wg:oauth:2.0:oob`, Keycloak shows the authorization code for the user to copy into their application. `code` is `{ success, code }` or `{ success: false, error }`. `links` is always empty: a terminal state. A result page, so never resumed (its URL carries the code). |
-| `frontchannel-logout` | `FRONTCHANNEL_LOGOUT` | `pageId`, `frontChannelLogout`, `links` | `title`, `instruction` | The end of a logout: `frontChannelLogout` lists `{ name, url }` per client to log out. Load each `url` in a hidden iframe (the clients' own URLs, on their origins; check they are http(s)), then follow the `back-to-application` link, the post-logout redirect, as Keycloak's page does. With no link the page ends there. A result page, never resumed: its client list exists only in the request that ended the session. A browser navigation to the logout endpoint is handed to the SPA at `logout-confirm`, so the SPA sees this page when the user confirms. |
+| `code` | `CODE` | `pageId`, `links` | `code`, `instruction` | The out-of-band code page: with the redirect URI `urn:ietf:wg:oauth:2.0:oob`, Keycloak shows the authorization code for the user to copy into their application. `code` is `{ success, code }` or `{ success: false, error }`. `links` is always empty: a terminal state. A result page, so never resumed (its URL carries the code). |
+| `frontchannel-logout` | `FRONTCHANNEL_LOGOUT` | `pageId`, `frontChannelLogout`, `links` | `instruction` | The end of a logout: `frontChannelLogout` lists `{ name, url }` per client to log out. Load each `url` in a hidden iframe (the clients' own URLs, on their origins; check they are http(s)), then follow the `back-to-application` link, the post-logout redirect, as Keycloak's page does. With no link the page ends there. A result page, never resumed: its client list exists only in the request that ended the session. A browser navigation to the logout endpoint is handed to the SPA at `logout-confirm`, so the SPA sees this page when the user confirms. |
 | `terms` | `terms.ftl` | `form`, `title`, `terms` | `template` | The Terms and Conditions required action. `terms` is `{ title, text }` (Keycloak's messages; `text` may contain HTML). The form has no fields: its button posts `accept` (`submitName`/`submitValue`); the `cancel` secondary action declines, which fails the required action, and the application receives `error=access_denied`. The realm must enable the required action. |
 | `delete-credential` | `delete-credential.ftl` | `form`, `title` | `credentialLabel`, `instruction`, `secondaryActions`, `template` | The application-initiated `delete_credential` action (`kc_action=delete_credential:<credential id>`). The button posts `accept` and deletes the credential; `cancel-aia` cancels. The application receives `kc_action_status=success` or `cancelled`. |
 | `delete-account-confirm` | `delete-account-confirm.ftl` | `form`, `title` | `instruction`, `consequences`, `finalConfirmation`, `secondaryActions`, `template` | The `delete_account` action (`kc_action=delete_account`; the realm must enable the action and the user needs the account client's `delete-account` role). The button posts no field and deletes the account, ending on an `info` page ("User deleted successfully"); `cancel-aia`, offered when the action is application-initiated, cancels. |
-| `select-organization` | `select-organization.ftl` | `form`, `organizations` | `title`, `template` | A user who belongs to several organizations picks one (the `organization` scope, with organizations enabled in the realm). `organizations` lists `{ alias, name, domains }`; the form's one field is a required `kc.org` radio whose `value` is the organization's alias. Keycloak's own page sets that hidden field when an organization is clicked. |
+| `select-organization` | `select-organization.ftl` | `form`, `organizations` | `template` | A user who belongs to several organizations picks one (the `organization` scope, with organizations enabled in the realm). `organizations` lists `{ alias, name, domains }`; the form's one field is a required `kc.org` radio whose `value` is the organization's alias. Keycloak's own page sets that hidden field when an organization is clicked. |
 | `link-idp-action` | `link-idp-action.ftl` | `form`, `identityProvider` | `secondaryActions`, `template` | The application-initiated `idp_link` action (`kc_action=idp_link:<provider alias>`): link the signed-in account to an identity provider. The form has no fields: its button posts `continue`, and `cancel-aia` cancels. See [Linking from the application](#linking-from-the-application). |
 | `info` | `INFO`, `info.ftl` | `pageId`, `links` | `requiredActions`, `attributes`, `template` | One link or none; see [Links](#links). `template` is `info.ftl` when Keycloak rendered the page by template (update-email's confirmation). |
 | `error` | `ERROR`, `error.ftl` | `pageId`, `links` | `formData`, `attributes` | A `back-to-application` link or none. |
@@ -872,11 +976,12 @@ Present for TOTP configuration/setup pages.
 | `displayName` | yes | `string` |
 | `helpText` | yes | `string` |
 | `iconCssClass` | yes | `string` |
-| `label` | no | `string` |
-| `description` | no | `string` |
+| `label`, `labelKey` | no | `string` |
+| `description`, `descriptionKey` | no | `string` |
 
-`displayName` and `helpText` are Keycloak message keys; `label` and
-`description` are the same texts resolved. The `authenticationExecution`
+`displayName` and `helpText` are what Keycloak names the choice by, usually
+message keys; `label` and `description` are the same texts resolved, each with
+its [key](#message-keys-for-labels-and-titles). The `authenticationExecution`
 field's `options` carry the same choices for a plain select.
 
 ### Recovery codes
@@ -1010,8 +1115,9 @@ Guidance for SPAs:
 
 `links` carries navigation URLs supplied by Keycloak for the current request.
 Each entry is
-`{ type, url, label }`: `url` is absolute, and `label` is Keycloak's text for
-the link, resolved and as plain text.
+`{ type, url, label, labelKey? }`: `url` is absolute, and `label` is Keycloak's
+text for the link, resolved. Show it as text. A link whose text joins several
+messages (`resend`, and `continue` on `idp-link-email`) has no `labelKey`.
 
 | `type` | Pages | Target |
 | --- | --- | --- |
@@ -1060,7 +1166,7 @@ already signed in can also link a provider when the application asks; see
 Each brokered linking step carries `identityProvider`: `{ alias, displayName }`, the
 provider being linked (`alias` as in `socialProviders`; `displayName` as
 Keycloak shows it, the configured display name or else the capitalized alias).
-Keycloak's sentence about the existing account arrives as an error in `messages`, and `title` is the page's heading.
+Keycloak's sentence about the existing account arrives as an error in `messages`.
 
 - `idp-link-confirm` ("Account already exists"): the form has no fields;
   submit it with `submitAction=linkAccount` (`submitName`/`submitValue`) to
@@ -1224,6 +1330,10 @@ such as `minLength` and `pattern`. Validate against the schema for those.
   name in a payload's `fieldErrors` is not a visible field in its `form.fields`,
   when an error is in both `fieldErrors` and `messages`, and on the other
   [message rules](#messages-and-errors) the schema leaves open.
+- **Every page has its title, and keys line up with their texts.** The same check fails on a page the SPA renders
+  without the [`title`](#common-response-envelope) it should have, on a
+  page that sets `titleFromMessages` when its title is not the text of
+  `messages`, and on a list of keys that is not as long as its list of texts.
 - **Every SPA-rendered alias must be exercised.** The check also fails when an
   alias listed in [`spa-page-aliases.json`](../../packages/contract/schema/spa-page-aliases.json), the
   aliases the provider renders in the SPA, never appears as `handoff: "spa"`
