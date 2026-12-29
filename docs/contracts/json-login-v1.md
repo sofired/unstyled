@@ -101,7 +101,7 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 | `actionUrl` | no | `string` | Absolute form/action target when Keycloak exposes one. Omitted when null. |
 | `title` | no | `string` | The page's heading, as Keycloak's own page words it. It can contain HTML: [show it as text or sanitize it](#titles-can-contain-html). Every `handoff: "spa"` page has one, except `unavailable` and an `info` page with neither a header nor a message. An `info` page's title is the header Keycloak set, or without one [the text of its messages](#when-the-title-is-the-message). |
 | `titleKey`, `titleArgs` | no | `string`, array | The title's message key and arguments. See [Message keys for labels and titles](#message-keys-for-labels-and-titles). |
-| `titleFromMessages` | no | `boolean` | `true` on an `info` page whose title is the text of its `messages`; otherwise omitted. Show the title and skip the messages: see [When the title is the message](#when-the-title-is-the-message). |
+| `titleFromMessages` | no | `boolean` | `true` on an `info` page whose title is the text of its `messages`; otherwise omitted. Use it to avoid showing the same text twice: see [When the title is the message](#when-the-title-is-the-message). |
 | `messages` | yes | `PageMessage[]` | The page's general messages, each with its type; `[]` when there are none. See [Messages and errors](#messages-and-errors). |
 | `fieldErrors` | yes | `Record<string, Message[]>` | Errors by the name of a visible field in `form.fields`; `{}` when there are none. See [Messages and errors](#messages-and-errors). |
 | `execution` | no | `string` | Current authentication execution. Omitted when not available. On a required action's page it is the action's id, for example `webauthn-register-passwordless`. |
@@ -115,9 +115,9 @@ The provider also has an internal 5xx fallback for render failures. That emergen
 
 A page's messages are in `messages` and `fieldErrors`. Each one appears once, so
 a SPA can show `messages` above the form and `fieldErrors[name]` beside each
-field without comparing them. The one exception is a page with
-`titleFromMessages: true`: its title is already the text of `messages`, so
-[skip them](#when-the-title-is-the-message).
+field without comparing them. On a page with `titleFromMessages: true`, the
+title repeats the text of `messages`, and a SPA can
+[show that text once or twice](#when-the-title-is-the-message).
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |
@@ -218,8 +218,16 @@ well as the key.
 
 ### When the title is the message
 
-Some `info` pages have no heading of their own. The provider then uses the text
-of `messages` as the `title` and sets `titleFromMessages: true`:
+Keycloak gives some `info` pages a header, such as "Account updated" for the
+message "Your account has been updated." Its own page shows the header as the
+heading, with the message below it.
+
+Other `info` pages have a message but no header. Keycloak's own page then shows
+the message twice: as the heading, and again as the text below it. After a user
+deletes their account, for example, both say "User deleted successfully".
+
+For a page without a header, the provider sends the text of `messages` as the
+`title` too, and sets `titleFromMessages: true`:
 
 ```json
 {
@@ -233,11 +241,15 @@ of `messages` as the `title` and sets `titleFromMessages: true`:
 }
 ```
 
-Neither the provider nor the
-[client helper](../../packages/client/README.md) removes the repeat: that is your
-SPA's part. When `titleFromMessages` is `true`, show the title and skip
-`messages`, or the user reads the same text twice. Show the rest of the page,
-such as `requiredActions` and `links`, as usual.
+Whether to show the text twice is up to your SPA:
+
+- **Once:** when `titleFromMessages` is `true`, show the `title` and skip
+  `messages`. You don't need to compare the texts yourself.
+- **Twice, as Keycloak does:** ignore the flag. Show `title` as the heading and
+  `messages` below it, as on any other page.
+
+Either way, show the rest of the page, such as `requiredActions` and `links`, as
+usual. On Keycloak's own page, the required actions come after the message.
 
 When there are several messages, the title is their texts joined by a space, and
 has no `titleKey`.

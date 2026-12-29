@@ -5,7 +5,7 @@
  * change the schema and run `npm run generate:types --workspace
  * @sofired/unstyled-keycloak-contract`.
  *
- * Schema sha256: 01eabd53c75f83d3f957b10453eb7d61eb8c4975e1265e012b9ed7ae72f65963
+ * Schema sha256: 755b378ca5cdd2643ad0d66f82e8fdc411238c5fd20e2f0206fd71fce7b3dc78
  *
  * `JsonLoginPayload` is the union of every page, discriminated on `page`.
  * `TerminalStep` is the other body a JSON login request can end in.
@@ -683,7 +683,7 @@ export interface PageBase {
   titleKey?: MessageKey;
   titleArgs?: MessageArgs;
   /**
-   * True when the title is the text of messages, on an info page that has no heading of its own. Show the title and skip messages, or the user reads the same text twice.
+   * True when the title is the text of messages, on an info page that has no header of its own. Keycloak's own page shows that text twice, as the heading and below it. To show it once, skip messages when this is true.
    */
   titleFromMessages?: boolean;
   frontChannelLogout?: {
