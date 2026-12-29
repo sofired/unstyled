@@ -110,6 +110,8 @@ async function assertRelyingPartyFixture() {
  *  - brute-force protection off, at Keycloak's defaults: the failed-login spec locks an account after
  *    one failure, and a leftover setting locks the shared user at its first wrong password.
  *  - internationalization off: the locale spec turns it on, and every other spec reads English.
+ *  - no locale attribute in the user profile: the locale spec refuses to run over one, and a required one
+ *    fails every profile form that leaves it out.
  *  - no leftover e2e message overrides (texts starting "e2e-"): the locale spec refuses to run over one.
  * A realm attribute a test sets through useRealmPatch belongs in this list too:
  * its restore puts back blank, but a killed run skips it.
@@ -190,6 +192,12 @@ async function reassertRealmBaseline() {
       drifted([`${locale} message ${key}`]);
       await step(`deleting the ${locale} message ${key}`, (c) => c.realms.deleteRealmLocalizationTexts({ realm: REALM, selectedLocale: locale, key }));
     }
+  }
+  const profile = await step("reading the user profile", (c) => c.users.getProfile({ realm: REALM }));
+  const attributes = profile.attributes?.filter(({ name }) => name !== "locale");
+  if (attributes?.length !== profile.attributes?.length) {
+    drifted(["locale in the user profile"]);
+    await step("removing locale from the user profile", (c) => c.users.updateProfile({ ...profile, realm: REALM, attributes }));
   }
   console.log(`  ✓ ${REALM} baseline re-asserted`);
 }
