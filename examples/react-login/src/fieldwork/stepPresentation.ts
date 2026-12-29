@@ -65,8 +65,7 @@ export function presentStep({ page, links, actions, status }: StepState) {
   });
 
   // An information page without a header has its messages as its title, which the heading already shows.
-  const inTitle = page.page === "info" && page.messages.map(({ text }) => text).join(" ") === page.title;
-  const messages = inTitle ? [] : page.messages;
+  const messages = page.titleFromMessages ? [] : page.messages;
 
   return {
     summary: messages.filter(({ type }) => type === "error").map(displayText),

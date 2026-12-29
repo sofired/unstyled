@@ -462,7 +462,7 @@ test.describe("React example login (browser)", { tag: "@react-login" }, () => {
     await page.context().clearCookies();
     const texts = ["First message.", "Second message."];
     await page.route(steps, (route) => route.request().resourceType() !== "fetch" ? route.fallback() : route.fulfill({ json: {
-      contractVersion: "json-login-v1", handoff: "spa", page: "info", title: texts.join(" "), locale,
+      contractVersion: "json-login-v1", handoff: "spa", page: "info", title: texts.join(" "), titleFromMessages: true, locale,
       messages: texts.map((text) => ({ type: "info", text })), fieldErrors: {}, links: [],
     } }), { times: 1 });
     await page.goto(FIELDWORK_LOGIN);
