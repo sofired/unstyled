@@ -16,6 +16,9 @@ request can't merge until `unit`, `versions` and `CI result` pass:
 - **`unit`** runs:
   - the type checks and tests of every npm workspace, and the builds of the
     client package and the React example;
+  - the check that the provider's names, the "What 1.0 freezes" table and the
+    configuration reference agree, as part of the e2e workspace's tests (`npm run
+    check:frozen-names --workspace @sofired/unstyled-e2e` runs it alone);
   - the check that the contract's Page coverage table lists the pages in
     `spa-page-aliases.json` (`npm run check:page-coverage --workspace
     @sofired/unstyled-e2e`);

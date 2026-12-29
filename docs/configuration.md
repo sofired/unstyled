@@ -7,6 +7,9 @@ Nothing else needs configuring. Keycloak's own
 settings (hostname, forwarded headers, TLS, limits) are Keycloak's, and
 [production](production.md) points to the page for each.
 
+[What 1.0 freezes](versioning.md#what-10-freezes) lists the names here that stay
+the same from 1.0 until the next major version.
+
 - [The SPA URL](#the-spa-url)
 - [The login theme `unstyled` and `unstyledJson`](#login-theme-unstyled-and-unstyledjson)
 - [Page fallback](#page-fallback)
