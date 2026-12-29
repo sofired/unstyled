@@ -51,8 +51,8 @@ npm test
 ```
 
 The unit tests of the e2e workspace (its payload-check, page-coverage,
-Markdown-link and coverage-summary scripts, and the raw contract page's URL checks), and the
-type check that includes the test files:
+Markdown-link and coverage-summary scripts, the raw contract page's URL checks, and the
+relying-party fixture's IdP URL checks), and the type check that includes the test files:
 
 ```bash
 npm run typecheck --workspace @sofired/unstyled-e2e
