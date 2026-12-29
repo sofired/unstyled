@@ -35,7 +35,7 @@ jobs:
   # Every supported minor at its pinned release: merges to main run e2e on the
   # oldest and newest only, so the minors between are covered here.
   supported-minors:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       keycloak: ${{ steps.modules.outputs.keycloak }}
@@ -69,7 +69,7 @@ jobs:
   # here. The Keycloak version is pinned in .env. The script waits for the
   # health check, then asserts a JSON login page and the browser 303 hand-off.
   production-compose:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -80,7 +80,7 @@ jobs:
 
   newest:
     name: newest stable release
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
       newest: ${{ steps.version.outputs.newest }}

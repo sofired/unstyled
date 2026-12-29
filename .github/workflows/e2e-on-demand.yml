@@ -39,7 +39,7 @@ jobs:
   # `versions` jobs of ci.yml and release.yml. The input is checked here, not
   # trusted: its value reaches Gradle and Docker build arguments.
   versions:
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       keycloak: ${{ steps.versions.outputs.keycloak }}
@@ -78,7 +78,7 @@ jobs:
   # Shows on the pull request while the run is going.
   pending:
     needs: versions
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       statuses: write
@@ -109,7 +109,7 @@ jobs:
   report:
     needs: [versions, pending, e2e]
     if: ${{ always() }}
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       statuses: write

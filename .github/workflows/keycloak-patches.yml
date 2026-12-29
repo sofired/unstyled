@@ -37,7 +37,7 @@ permissions:
 jobs:
   check:
     name: Compare each pin with its minor's latest patch
-    runs-on: avrea-ubuntu-latest-2-vcpu
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       behind: ${{ steps.compare.outputs.behind }}
