@@ -16,6 +16,7 @@
     "check:markdown-links": "node scripts/check-markdown-links.mjs",
     "check:payloads": "node scripts/check-payloads.mjs",
     "check:page-coverage": "node scripts/check-page-coverage.mjs",
+    "check:frozen-names": "node scripts/check-frozen-names.mjs",
     "coverage:summary": "node scripts/coverage-summary.mjs",
     "check:maven-poms": "node scripts/check-maven-poms.mjs"
   },

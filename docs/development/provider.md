@@ -38,6 +38,15 @@ same pull request. The provider is configured through Keycloak: realm
 attributes and `UNSTYLED_*` environment variables, which the reference lists
 with their defaults and the refusals they can cause.
 
+A new name is either public or internal. A public one goes in the configuration
+reference and in [What 1.0 freezes](../versioning.md#what-10-freezes); an
+internal one goes in the `INTERNAL` list in
+[`check-frozen-names.mjs`](../../e2e/scripts/check-frozen-names.mjs), with what it
+is for. The check finds a name by its prefix, so start every new one with
+`UNSTYLED_`, `unstyled.` or `unstyled` followed by a capital letter, and write it
+out in one string. Run it with `npm run check:frozen-names --workspace
+@sofired/unstyled-e2e`.
+
 ## Changing the JSON login contract
 
 The [JSON login contract](../contracts/json-login-v1.md), its

@@ -84,13 +84,50 @@ what. A `z` bump is fixes only. The contract follows its own additive rule
   The release notes announce it, and the README's "Keycloak version" section
   says which minors are supported.
 - **Major** (`1.x` to `2.0`): anything a working deployment has to change for.
-  Removing or renaming an `UNSTYLED_*` variable, theme name, theme flag
-  or realm attribute; removing or changing part of the client helper's API in a
-  way that breaks a SPA using it; changing a default that affects security or
-  routing; dropping support for a contract identifier; raising the minimum Java.
+  Removing, renaming or changing the meaning of anything in
+  [What 1.0 freezes](#what-10-freezes); removing or changing part of the client
+  helper's API in a way that breaks a SPA using it; changing a default that
+  affects security or routing; dropping support for a contract identifier;
+  raising the minimum Java.
 
 A deprecation is announced in a minor release and the old form keeps working
 until the next major.
+
+### What 1.0 freezes
+
+From 1.0, these names keep their spelling and meaning until the next major:
+
+| What | Name | Reference |
+| --- | --- | --- |
+| Environment variable | `UNSTYLED_LOGIN_UI_URL` | [The SPA URL](configuration.md#the-spa-url) |
+| Environment variable | `UNSTYLED_LOGIN_UI_URL_<REALM>` | [The SPA URL](configuration.md#the-spa-url) |
+| Environment variable | `UNSTYLED_PAGE_FALLBACK` | [Page fallback](configuration.md#page-fallback) |
+| Environment variable | `UNSTYLED_PAGE_FALLBACK_<REALM>` | [Page fallback](configuration.md#page-fallback) |
+| Realm attribute | `unstyled.loginUiUrl` | [The SPA URL](configuration.md#the-spa-url) |
+| Realm attribute | `unstyled.pageFallback` | [Page fallback](configuration.md#page-fallback) |
+| Login theme | `unstyled` | [Login theme](configuration.md#login-theme-unstyled-and-unstyledjson) |
+| Theme property | `unstyledJson` | [Login theme](configuration.md#login-theme-unstyled-and-unstyledjson) |
+| Query parameter | `flow` | [SPA hand-off](contracts/json-login-v1.md#spa-hand-off) |
+| Maven artifact | `io.sofired.unstyled:unstyled-keycloak-<minor>` | [Supported Keycloak versions](#supported-keycloak-versions) |
+| Release file | `unstyled-keycloak-<minor>-<version>.jar` | [Supported Keycloak versions](#supported-keycloak-versions) |
+| npm package | `@sofired/unstyled-keycloak-client` | [Client helper](../packages/client/README.md) |
+
+The page fallback's values, `none` and `keycloak-html`, and
+[the rule that turns a realm's name into `<REALM>`](configuration.md#how-the-provider-reads-its-settings)
+are frozen too.
+
+Two sets of names have rules of their own: the payload's, such as
+`contractVersion` and the page aliases, follow
+[the contract's](#the-contract), and the client helper's documented API follows
+[what an upgrade promises](#what-an-upgrade-promises).
+
+Every other name is internal and can change in any release. That includes Java
+classes, logger names and log text, and the variables that belong to the example
+Compose files. It also includes the realm component behind the
+[admin console tab](contracts/json-login-v1.md#admin-console-tab), which relies
+on an experimental Keycloak feature. A realm export can contain that component,
+so don't depend on it: in a script or an import, set the realm attribute
+`unstyled.pageFallback` instead.
 
 ### The contract
 
@@ -126,9 +163,9 @@ contract. To roll both back, go in the reverse order: the provider first.
 
 Within a major version:
 
-- Environment variables, realm settings and the theme keep their
-  names and meaning. Defaults that don't affect security or routing may
-  change in a minor release, and the release notes say so.
+- [The names 1.0 freezes](#what-10-freezes) keep their spelling and meaning.
+  Defaults that don't affect security or routing may change in a minor release,
+  and the release notes say so.
 - The client helper's documented API keeps its names and meaning. New error
   codes, options and types may appear; for a code you don't know, show the
   error's `message`.
